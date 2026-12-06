@@ -1,0 +1,179 @@
+"""
+OpenGamepad Auto-Updater: checks GitHub Releases and performs safe self-replacement on Windows.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import urllib.request
+from typing import Any
+
+APP_VERSION = "1.0.3"
+GITHUB_REPO = "wolfryee-collab/OpenGamepad"
+RELEASES_LATEST_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+
+
+def _parse_ver(tag: str) -> tuple[int, ...]:
+    clean = tag.strip().lstrip("vV")
+    parts = []
+    for p in clean.split("."):
+        num = "".join(ch for ch in p if ch.isdigit())
+        parts.append(int(num) if num else 0)
+    return tuple(parts)
+
+
+class AppUpdater:
+    def __init__(self, on_exit_callback=None):
+        self.on_exit_callback = on_exit_callback
+        self._lock = threading.Lock()
+        self.status: dict[str, Any] = {
+            "state": "idle",  # idle | checking | downloading | restarting | error
+            "progress": 0,
+            "message": "",
+        }
+        self._cached_release: dict[str, Any] | None = None
+
+    def check_for_updates(self) -> dict[str, Any]:
+        with self._lock:
+            self.status = {"state": "checking", "progress": 0, "message": "Проверка обновлений..."}
+        try:
+            req = urllib.request.Request(
+                RELEASES_LATEST_URL,
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": f"OpenGamepad/{APP_VERSION}",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                rel = json.loads(resp.read().decode("utf-8"))
+
+            latest_tag = rel.get("tag_name", f"v{APP_VERSION}")
+            latest_ver = latest_tag.lstrip("vV")
+            update_avail = _parse_ver(latest_ver) > _parse_ver(APP_VERSION)
+
+            download_url = None
+            asset_size = 0
+            for asset in rel.get("assets", []):
+                if asset.get("name", "").lower() == "opengamepad.exe":
+                    download_url = asset.get("browser_download_url")
+                    asset_size = int(asset.get("size", 0))
+                    break
+
+            info = {
+                "current_version": APP_VERSION,
+                "latest_version": latest_ver,
+                "update_available": bool(update_avail and download_url),
+                "release_url": rel.get("html_url", ""),
+                "release_notes": rel.get("body", ""),
+                "download_url": download_url,
+                "asset_size": asset_size,
+                "is_frozen": bool(getattr(sys, "frozen", False)),
+            }
+            self._cached_release = info
+            with self._lock:
+                self.status = {"state": "idle", "progress": 0, "message": ""}
+            return info
+        except Exception as exc:
+            with self._lock:
+                self.status = {"state": "error", "progress": 0, "message": str(exc)}
+            return {
+                "current_version": APP_VERSION,
+                "latest_version": APP_VERSION,
+                "update_available": False,
+                "error": str(exc),
+                "is_frozen": bool(getattr(sys, "frozen", False)),
+            }
+
+    def start_update(self) -> dict[str, Any]:
+        if not getattr(sys, "frozen", False):
+            return {
+                "ok": False,
+                "error": "Автообновление .exe доступно только в собранном OpenGamepad.exe. Для исходников используйте git pull.",
+            }
+
+        with self._lock:
+            if self.status["state"] in ("downloading", "restarting"):
+                return {"ok": True, "already_running": True}
+
+        info = self._cached_release or self.check_for_updates()
+        if not info.get("update_available") or not info.get("download_url"):
+            return {"ok": False, "error": "Обновление не найдено"}
+
+        threading.Thread(
+            target=self._download_and_apply,
+            args=(info["download_url"], info.get("asset_size", 0)),
+            daemon=True,
+        ).start()
+        return {"ok": True}
+
+    def _download_and_apply(self, url: str, expected_size: int):
+        exe_path = os.path.abspath(sys.executable)
+        new_path = exe_path + ".new"
+        try:
+            with self._lock:
+                self.status = {"state": "downloading", "progress": 0, "message": "Скачивание обновления..."}
+
+            req = urllib.request.Request(url, headers={"User-Agent": f"OpenGamepad/{APP_VERSION}"})
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                total = int(resp.headers.get("Content-Length") or expected_size or 0)
+                downloaded = 0
+                with open(new_path, "wb") as f:
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        downloaded += len(chunk)
+                        if total > 0:
+                            pct = min(99, int(downloaded * 100 / total))
+                            with self._lock:
+                                self.status = {
+                                    "state": "downloading",
+                                    "progress": pct,
+                                    "message": f"Скачивание: {pct}%",
+                                }
+
+            # Validate PE executable header
+            with open(new_path, "rb") as f:
+                if f.read(2) != b"MZ":
+                    raise RuntimeError("Скачанный файл повреждён (не является .exe)")
+
+            with self._lock:
+                self.status = {"state": "restarting", "progress": 100, "message": "Установка и перезапуск..."}
+
+            pid = os.getpid()
+            bat_path = os.path.join(tempfile.gettempdir(), f"opengamepad_update_{pid}.bat")
+            bat_code = (
+                "@echo off\n"
+                ":waitloop\n"
+                f"tasklist /FI \"PID eq {pid}\" 2>NUL | find /I \"{pid}\" >NUL\n"
+                "if not errorlevel 1 (\n"
+                "  ping 127.0.0.1 -n 2 >NUL\n"
+                "  goto waitloop\n"
+                ")\n"
+                f"move /Y \"{new_path}\" \"{exe_path}\"\n"
+                f"start \"\" \"{exe_path}\"\n"
+                "del \"%~f0\"\n"
+            )
+            with open(bat_path, "w", encoding="utf-8") as f:
+                f.write(bat_code)
+
+            creationflags = 0x08000000 | 0x00000008  # CREATE_NO_WINDOW | DETACHED_PROCESS
+            subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=creationflags, close_fds=True)
+
+            if self.on_exit_callback:
+                self.on_exit_callback()
+            os._exit(0)
+        except Exception as exc:
+            if os.path.exists(new_path):
+                try:
+                    os.remove(new_path)
+                except Exception:
+                    pass
+            with self._lock:
+                self.status = {"state": "error", "progress": 0, "message": str(exc)}

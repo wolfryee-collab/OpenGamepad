@@ -15,7 +15,7 @@
         <img src="/static/icon.png" alt="OpenGamepad" class="brand-logo" />
         <div class="brand-text">
           <div class="brand-title">OpenGamepad</div>
-          <div class="brand-ver">Hardware Panel · v1.0.2</div>
+          <div id="brand-ver" class="brand-ver">Hardware Panel · v1.0.3</div>
         </div>
       </div>
 
@@ -84,6 +84,21 @@
 
     <!-- Main Workspace -->
     <main class="workspace">
+      <!-- Auto-Update Banner -->
+      <div id="update-banner" class="update-banner hidden">
+        <div class="update-info">
+          <strong id="update-title">Доступно обновление OpenGamepad!</strong>
+          <span id="update-sub" class="hint">Новая версия готова к установке.</span>
+          <div id="update-progress-wrap" class="update-progress-wrap hidden">
+            <div id="update-progress-bar" class="update-progress-bar"></div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-update-now" class="btn btn-primary btn-sm">Обновить сейчас</button>
+          <button id="btn-update-later" class="btn btn-secondary btn-sm">Позже</button>
+        </div>
+      </div>
+
       <!-- TAB 1: TESTER & BATTERY -->
       <section id="tab-tester" class="tab-panel active">
         <div class="page-head">
@@ -471,6 +486,10 @@
               <div class="info-box">
                 <strong>Автоматическая работа:</strong><br/>
                 OpenGamepad автоматически запускает виртуальный контроллер <b>Xbox 360 (ViGEmBus)</b> и привязывает активный профиль к вашему геймпаду. При сворачивании в трей все настройки продолжают работать в играх.
+              </div>
+              <div class="btn-row">
+                <button id="btn-check-updates" class="btn btn-secondary">Проверить обновления</button>
+                <span id="update-check-lbl" class="hint"></span>
               </div>
             </div>
           </div>

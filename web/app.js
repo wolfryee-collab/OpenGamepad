@@ -662,10 +662,74 @@ function connectWS() {
   ws.onclose = () => setTimeout(connectWS, 1000);
 }
 
+// --- Auto-Updater ---
+async function checkForUpdates(manual = false) {
+  const lbl = $("update-check-lbl");
+  if (manual && lbl) lbl.textContent = "Проверка...";
+  try {
+    const res = await apiGet("/api/update/check");
+    if (res.current_version && $("brand-ver")) {
+      $("brand-ver").textContent = `Hardware Panel · v${res.current_version}`;
+    }
+    if (res.update_available) {
+      $("update-title").textContent = `Доступно обновление v${res.latest_version}!`;
+      $("update-sub").textContent = `Текущая версия: v${res.current_version}. Нажмите «Обновить сейчас» для автоматической установки и перезапуска.`;
+      $("update-banner").classList.remove("hidden");
+      if (lbl) lbl.textContent = `Найдена v${res.latest_version}`;
+    } else if (manual && lbl) {
+      lbl.textContent = res.error ? `Ошибка: ${res.error}` : `Установлена актуальная версия (v${res.current_version})`;
+    }
+  } catch {
+    if (manual && lbl) lbl.textContent = "Не удалось проверить обновления";
+  }
+}
+
+$("btn-update-later").addEventListener("click", () => {
+  $("update-banner").classList.add("hidden");
+});
+
+$("btn-check-updates").addEventListener("click", () => checkForUpdates(true));
+
+$("btn-update-now").addEventListener("click", async () => {
+  const btn = $("btn-update-now");
+  btn.disabled = true;
+  btn.textContent = "Скачивание...";
+  $("update-progress-wrap").classList.remove("hidden");
+
+  const res = await apiPost("/api/update/apply", {});
+  if (!res.ok) {
+    showToast(res.error || "Ошибка запуска обновления");
+    btn.disabled = false;
+    btn.textContent = "Обновить сейчас";
+    return;
+  }
+
+  const pollTimer = setInterval(async () => {
+    try {
+      const st = await apiGet("/api/update/status");
+      $("update-progress-bar").style.width = `${st.progress || 0}%`;
+      $("update-sub").textContent = st.message || "Обновление...";
+      if (st.state === "restarting") {
+        btn.textContent = "Перезапуск...";
+        clearInterval(pollTimer);
+      } else if (st.state === "error") {
+        clearInterval(pollTimer);
+        showToast("Ошибка обновления: " + st.message);
+        btn.disabled = false;
+        btn.textContent = "Обновить сейчас";
+      }
+    } catch {
+      // Server exited for self-replacement
+      clearInterval(pollTimer);
+    }
+  }, 350);
+});
+
 // Init
 bindStickInputs();
 bindTriggerInputs();
 refreshProfiles().then(() => {
   refreshDevices();
   connectWS();
+  setTimeout(() => checkForUpdates(false), 1800);
 });

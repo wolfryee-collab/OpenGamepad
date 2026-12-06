@@ -18,6 +18,7 @@ from PIL import Image
 
 from engine import OpenGamepadEngine
 from server import create_app
+from updater import AppUpdater
 
 RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 
@@ -55,10 +56,21 @@ def main():
     ready = threading.Event()
     state = {"force_exit": False, "tray": None, "window": None}
 
+    def _clean_shutdown():
+        state["force_exit"] = True
+        if state["tray"] is not None:
+            try:
+                state["tray"].stop()
+            except Exception:
+                pass
+        engine.stop()
+
+    updater = AppUpdater(on_exit_callback=_clean_shutdown)
+
     def _run_server():
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
-        app = create_app(engine)
+        app = create_app(engine, updater=updater)
         runner = web.AppRunner(app)
 
         async def _start():

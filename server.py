@@ -15,13 +15,15 @@ import webbrowser
 from aiohttp import web
 
 from engine import OpenGamepadEngine
+from updater import AppUpdater, APP_VERSION
 
 RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 WEB_DIR = os.path.join(RES_DIR, "web")
 
 
-def create_app(engine: OpenGamepadEngine) -> web.Application:
+def create_app(engine: OpenGamepadEngine, updater: AppUpdater | None = None) -> web.Application:
     app = web.Application()
+    updater = updater or AppUpdater(on_exit_callback=engine.stop)
     ws_clients: set[web.WebSocketResponse] = set()
 
     async def index(_req):
@@ -72,6 +74,17 @@ def create_app(engine: OpenGamepadEngine) -> web.Application:
         body = await req.json()
         engine.source_mode = str(body.get("source", "auto"))
         return web.json_response({"source": engine.source_mode})
+
+    async def api_update_check(_req):
+        loop = asyncio.get_running_loop()
+        info = await loop.run_in_executor(None, updater.check_for_updates)
+        return web.json_response(info)
+
+    async def api_update_apply(_req):
+        return web.json_response(updater.start_update())
+
+    async def api_update_status(_req):
+        return web.json_response({**updater.status, "current_version": APP_VERSION})
 
     async def ws_handler(req):
         ws = web.WebSocketResponse()
@@ -136,6 +149,9 @@ def create_app(engine: OpenGamepadEngine) -> web.Application:
     app.router.add_post("/api/virtual", api_virtual_toggle)
     app.router.add_post("/api/rumble", api_rumble)
     app.router.add_post("/api/source", api_source)
+    app.router.add_get("/api/update/check", api_update_check)
+    app.router.add_post("/api/update/apply", api_update_apply)
+    app.router.add_get("/api/update/status", api_update_status)
     app.router.add_static("/static", WEB_DIR)
 
     return app
