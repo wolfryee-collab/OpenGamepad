@@ -14,7 +14,7 @@ import threading
 import urllib.request
 from typing import Any
 
-APP_VERSION = "1.0.10"
+APP_VERSION = "1.0.11"
 GITHUB_REPO = "wolfryee-collab/OpenGamepad"
 RELEASES_LATEST_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 
@@ -153,6 +153,7 @@ class AppUpdater:
             ps_exe = exe_path.replace("'", "''")
             ps_new = new_path.replace("'", "''")
             ps_script = (
+                "Remove-Item Env:_MEIPASS2 -ErrorAction SilentlyContinue;\n"
                 f"foreach ($id in @({pid}, {ppid})) {{\n"
                 "  try { $pr = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($pr) { $pr.WaitForExit(10000) | Out-Null } } catch {}\n"
                 "}\n"
@@ -172,6 +173,7 @@ class AppUpdater:
                 "}\n"
             )
             encoded = base64.b64encode(ps_script.encode("utf-16le")).decode("ascii")
+            clean_env = {k: v for k, v in os.environ.items() if k.upper() != "_MEIPASS2"}
             # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP (do NOT combine with DETACHED_PROCESS or PowerShell exits silently)
             creationflags = 0x08000000 | 0x00000200
             subprocess.Popen(
@@ -187,6 +189,7 @@ class AppUpdater:
                     encoded,
                 ],
                 cwd=tempfile.gettempdir(),
+                env=clean_env,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
