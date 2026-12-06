@@ -75,6 +75,18 @@ def create_app(engine: OpenGamepadEngine, updater: AppUpdater | None = None) -> 
         engine.source_mode = str(body.get("source", "auto"))
         return web.json_response({"source": engine.source_mode})
 
+    async def api_get_settings(_req):
+        return web.json_response(engine.settings)
+
+    async def api_save_settings(req):
+        body = await req.json()
+        if "language" in body and body["language"] in ("en", "ru"):
+            engine.settings["language"] = body["language"]
+        if "auto_virtual" in body:
+            engine.settings["auto_virtual"] = bool(body["auto_virtual"])
+        engine.save_settings()
+        return web.json_response(engine.settings)
+
     async def api_update_check(_req):
         loop = asyncio.get_running_loop()
         info = await loop.run_in_executor(None, updater.check_for_updates)
@@ -149,6 +161,8 @@ def create_app(engine: OpenGamepadEngine, updater: AppUpdater | None = None) -> 
     app.router.add_post("/api/virtual", api_virtual_toggle)
     app.router.add_post("/api/rumble", api_rumble)
     app.router.add_post("/api/source", api_source)
+    app.router.add_get("/api/settings", api_get_settings)
+    app.router.add_post("/api/settings", api_save_settings)
     app.router.add_get("/api/update/check", api_update_check)
     app.router.add_post("/api/update/apply", api_update_apply)
     app.router.add_get("/api/update/status", api_update_status)

@@ -38,13 +38,24 @@ def _find_free_port(preferred: int = 18765) -> int:
         return s.getsockname()[1]
 
 
-def _ask_close_or_tray() -> int:
+def _ask_close_or_tray(lang: str = "en") -> int:
+    if lang == "ru":
+        msg = (
+            "Свернуть OpenGamepad в системный трей?\n\n"
+            "• Да — свернуть в трей (драйвер и профиль продолжат работать)\n"
+            "• Нет — полностью закрыть приложение\n"
+            "• Отмена — вернуться в окно"
+        )
+    else:
+        msg = (
+            "Minimize OpenGamepad to the system tray?\n\n"
+            "• Yes — minimize to tray (driver & profile keep running)\n"
+            "• No — exit OpenGamepad completely\n"
+            "• Cancel — stay in window"
+        )
     return ctypes.windll.user32.MessageBoxW(
         0,
-        "Свернуть OpenGamepad в системный трей?\n\n"
-        "• Да — свернуть в трей (драйвер и профиль продолжат работать)\n"
-        "• Нет — полностью закрыть приложение\n"
-        "• Отмена — вернуться в окно",
+        msg,
         "OpenGamepad",
         MB_YESNOCANCEL | MB_ICONQUESTION | MB_TOPMOST,
     )
@@ -91,7 +102,7 @@ def main():
 
     url = f"http://127.0.0.1:{port}/"
     window = webview.create_window(
-        "OpenGamepad — Конфигуратор и тестер геймпада",
+        "OpenGamepad — Gamepad Configurator & Tester",
         url,
         width=1320,
         height=860,
@@ -130,13 +141,24 @@ def main():
         tray_img,
         "OpenGamepad",
         menu=pystray.Menu(
-            pystray.MenuItem("Открыть OpenGamepad", _show_window, default=True),
             pystray.MenuItem(
-                lambda _item: f"Виртуальный драйвер: {'ВКЛ' if engine.virtual_enabled else 'ВЫКЛ'}",
+                lambda _item: "Открыть OpenGamepad" if engine.settings.get("language") == "ru" else "Open OpenGamepad",
+                _show_window,
+                default=True,
+            ),
+            pystray.MenuItem(
+                lambda _item: (
+                    f"Виртуальный драйвер: {'ВКЛ' if engine.virtual_enabled else 'ВЫКЛ'}"
+                    if engine.settings.get("language") == "ru"
+                    else f"Virtual Driver: {'ON' if engine.virtual_enabled else 'OFF'}"
+                ),
                 _toggle_virtual,
             ),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Выход", _quit_app),
+            pystray.MenuItem(
+                lambda _item: "Выход" if engine.settings.get("language") == "ru" else "Exit",
+                _quit_app,
+            ),
         ),
     )
     state["tray"] = tray
@@ -145,7 +167,7 @@ def main():
     def _on_closing():
         if state["force_exit"]:
             return True
-        choice = _ask_close_or_tray()
+        choice = _ask_close_or_tray(engine.settings.get("language", "en"))
         if choice == IDYES:
             window.hide()
             return False

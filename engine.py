@@ -102,6 +102,7 @@ class OpenGamepadEngine:
         default_cfg = {
             "auto_virtual": True,
             "last_profile": "Default",
+            "language": "en",
             "device_profiles": {},  # e.g. {"045E:0B12": "FPS Precision"}
         }
         if os.path.exists(self._settings_path):

@@ -1,34 +1,42 @@
 # OpenGamepad
 
-**OpenGamepad** — открытый конфигуратор, тестер и виртуальный драйвер для геймпадов под Windows (вдохновлённый проектом [OpenMouse](https://github.com/OpenMouse-Project)).
+**OpenGamepad** is an open-source gamepad configurator, live tester, and virtual Xbox 360 driver for Windows (inspired by [OpenMouse](https://github.com/OpenMouse-Project)).
 
-Позволяет гибко настраивать стики, кривые отклика, мёртвые зоны, триггеры (включая **Hair-Trigger**), переназначать кнопки, включать **Turbo / Rapid-Fire**, проверять точность стиков, вибрацию и заряд батареи — как в отдельном десктопном приложении, так и через локальный веб-интерфейс.
+Configure analog sticks, interactive response curves, deadzones, Hair-Triggers, button remapping, Turbo (Rapid-Fire), stick circularity accuracy, rumble motors, and battery telemetry — in a standalone desktop app with system tray support and auto-updates.
 
-## Возможности
+---
 
-- **Виртуальный драйвер Xbox 360 (ViGEmBus)** — работает во всех играх с автоматическим запуском и привязкой профиля к конкретному геймпаду (`VID:PID` / слот).
-- **Стики и кривые отклика**:
-  - Внутренняя и внешняя мёртвая зона (радиальная / осевая), анти-мёртвая зона
-  - Кривые: `Linear`, `Power`, `Precision`, `Instant`, `S-Curve`, а также своя 5-точечная кривая
-  - Чувствительность по X / Y, сглаживание дрожания, инверсия, обмен стиков
-- **Триггеры и бамперы**:
-  - Мёртвая зона начала и **Hair-Trigger** (мгновенное срабатывание на 100% при лёгком нажатии)
-  - Цифровой режим, экспонента кривой, обмен LT/RT и LB/RB
-- **Кнопки**: переназначение, отключение, **Турбо (Rapid-Fire)** и **Залипание (Toggle)**
-- **Тестер и диагностика**:
-  - Живой SVG-визуализатор (сырой ввод vs обработанный)
-  - Тест круговости и ошибки стиков (`Circularity Error %`)
-  - Мониторинг заряда батареи (XInput + Sony DualSense / DualShock 4 HID)
-  - Тест вибромоторов, частота опроса (125–1000 Hz) и jitter
-- **Системный трей**: сворачивание в трей при закрытии окна с сохранением работы виртуального драйвера.
+## Features
 
-## Требования
+- **Virtual Xbox 360 Driver (ViGEmBus)** — system-wide driver replacement for games with automatic startup and per-device profile binding (`VID:PID` / XInput slot).
+- **Sticks & Interactive Response Curves**:
+  - Inner/outer deadzones (radial or axial) and anti-deadzone
+  - Presets: `Linear`, `Power`, `Precision`, `Instant`, `S-Curve`, and `Custom`
+  - **Interactive Curve Graph**: drag fixation points or the curve directly, click to add points, right-click to remove, with bidirectional slider sync
+  - Per-axis X/Y sensitivity, smoothing (jitter filter), invert X/Y, and stick swap
+- **Triggers & Bumpers**:
+  - Start deadzone and **Hair-Trigger** (instant 100% pull at low threshold)
+  - Digital mode, curve exponent, LT/RT & LB/RB swap
+- **Buttons**: full remapping, disable, **Turbo (Rapid-Fire)**, and **Toggle** latch mode
+- **Tester & Diagnostics**:
+  - Live SVG controller visualizer (raw vs processed input)
+  - Stick circularity & error test (`Circularity Error %`)
+  - Battery monitoring (XInput + Sony DualSense / DualShock 4 HID)
+  - Left/Right rumble motor tester, polling rate (125–1000 Hz) & jitter monitor
+- **Bilingual UI (English / Russian)** — defaults to English, switchable in Settings (persisted in `settings.json`).
+- **System Tray & Auto-Updater** — minimize to tray on close and update in one click from GitHub Releases.
+
+## Requirements
 
 - Windows 10 / 11 (x64)
-- Драйвер **[Nefarius ViGEmBus](https://github.com/nefarius/ViGEmBus/releases)**
-- Python 3.11+ (для запуска из исходников)
+- **[Nefarius ViGEmBus](https://github.com/nefarius/ViGEmBus/releases)** driver (required for virtual controller emulation in games)
+- Python 3.11+ (if running from source)
 
-## Быстрый старт (из исходников)
+## Download
+
+Grab the latest standalone `OpenGamepad.exe` from **[Releases](https://github.com/wolfryee-collab/OpenGamepad/releases/latest)**.
+
+## Run from Source
 
 ```bash
 git clone https://github.com/wolfryee-collab/OpenGamepad.git
@@ -37,19 +45,25 @@ pip install -r requirements.txt
 python desktop.py
 ```
 
-Для запуска только веб-версии (в браузере):
+Or run the web server only:
 ```bash
 python server.py
 ```
 
-## Сборка `.exe`
+## Build `.exe`
 
 ```bash
 python -m PyInstaller --noconfirm --onefile --windowed --name OpenGamepad --icon assets/opengamepad.ico --add-data "web;web" --add-binary "bin/ViGEmClient.dll;bin" --hidden-import aiohttp --hidden-import hid desktop.py
 ```
 
-Готовый файл появится в `dist/OpenGamepad.exe`.
+---
 
-## Лицензия
+## Русская версия (кратко)
 
-MIT License — см. [LICENSE](LICENSE).
+**OpenGamepad** — открытый конфигуратор, тестер и виртуальный драйвер для геймпадов под Windows.
+- Поддерживает настройку стиков, интерактивное перетягивание кривой отклика, Hair-Trigger, ремап кнопок, Турбо, тест круговости стиков, вибрацию, мониторинг заряда, сворачивание в трей и автообновление.
+- Язык интерфейса (English / Русский) переключается во вкладке **Profiles & Driver** и сохраняется в `settings.json`.
+
+## License
+
+MIT License — see [LICENSE](LICENSE).

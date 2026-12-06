@@ -81,7 +81,7 @@ async function refreshProfiles() {
 
     const row = document.createElement("div");
     row.className = "profile-item" + (p.name === data.active ? " active" : "");
-    row.innerHTML = `<div><strong>${p.name}</strong><div class="hint">${p.description || ""}</div></div><span>${p.name === data.active ? "Активен" : "Выбрать"}</span>`;
+    row.innerHTML = `<div><strong>${p.name}</strong><div class="hint">${p.description || ""}</div></div><span>${p.name === data.active ? t("prof_active") : t("prof_select")}</span>`;
     row.onclick = () => selectProfile(p.name);
     list.appendChild(row);
   });
@@ -93,32 +93,32 @@ async function selectProfile(name) {
   const res = await apiPost("/api/profile/select", { name });
   profile = res.config;
   await refreshProfiles();
-  showToast(`Профиль «${name}» активирован`);
+  showToast(`${t("toast_activated")} ${name}`);
 }
 
 $("profile-select").addEventListener("change", (e) => selectProfile(e.target.value));
 $("btn-save-profile").addEventListener("click", async () => {
   await apiPost("/api/profile/save", { ...profile, _save: true });
   await refreshProfiles();
-  showToast(`Профиль «${profile.name}» сохранён`);
+  showToast(`${t("toast_saved")} ${profile.name}`);
 });
 
 $("btn-create-profile").addEventListener("click", async () => {
   const name = $("new-profile-name").value.trim();
-  if (!name) return showToast("Введите название профиля");
+  if (!name) return showToast(t("toast_enter_name"));
   profile.name = name;
-  profile.description = "Пользовательский профиль";
+  profile.description = currentLang === "ru" ? "Пользовательский профиль" : "Custom profile";
   await apiPost("/api/profile/save", { ...profile, _save: true });
   $("new-profile-name").value = "";
   await refreshProfiles();
-  showToast(`Профиль «${name}» создан`);
+  showToast(`${t("toast_created")} ${name}`);
 });
 
 $("btn-delete-profile").addEventListener("click", async () => {
-  if (!profile || profile.name === "Default") return showToast("Профиль Default нельзя удалить");
+  if (!profile || profile.name === "Default") return showToast(t("toast_no_del_def"));
   await fetch(`/api/profile/${encodeURIComponent(profile.name)}`, { method: "DELETE" });
   await refreshProfiles();
-  showToast("Профиль удалён");
+  showToast(t("toast_deleted"));
 });
 
 $("btn-export-profile").addEventListener("click", () => {
@@ -137,9 +137,9 @@ $("import-profile-file").addEventListener("change", async (e) => {
     profile = parsed;
     await apiPost("/api/profile/save", { ...profile, _save: true });
     await refreshProfiles();
-    showToast(`Импортирован профиль «${profile.name}»`);
+    showToast(`${t("toast_imported")} ${profile.name}`);
   } catch {
-    showToast("Ошибка чтения JSON профиля");
+    showToast(t("toast_json_err"));
   }
 });
 
@@ -156,12 +156,12 @@ function updateVirtualBtn(enabled, vslot, err) {
   const lbl = $("virtual-label");
   if (enabled) {
     btn.classList.add("active-virtual");
-    lbl.textContent = `Драйвер ViGEmBus: ВКЛ (Slot ${vslot ?? "?"})`;
+    lbl.textContent = `${t("driver_on")} (Slot ${vslot ?? "?"})`;
   } else {
     btn.classList.remove("active-virtual");
-    lbl.textContent = "Драйвер ViGEmBus: ВЫКЛ";
+    lbl.textContent = t("driver_off");
   }
-  if (err) showToast("Ошибка ViGEmBus: " + err);
+  if (err) showToast(`${t("toast_vigem_err")} ${err}`);
 }
 
 // --- Devices & Rumble ---
@@ -173,16 +173,16 @@ async function refreshDevices() {
     d.xinput.forEach((x) => {
       const cap = x.capabilities || {};
       const bat = x.battery || {};
-      lines.push(`<b>XInput Slot ${x.slot}</b> · ${cap.subtype || "Gamepad"} (${cap.wireless ? "Беспроводной" : "Проводной"}) · Батарея: ${bat.type}${bat.percent != null ? ` (${bat.percent}%)` : ""}`);
+      lines.push(`<b>XInput Slot ${x.slot}</b> · ${cap.subtype || "Gamepad"} (${cap.wireless ? t("wireless") : t("wired")}) · ${t("battery_lbl")}: ${bat.type}${bat.percent != null ? ` (${bat.percent}%)` : ""}`);
     });
   }
   if (d.hid.length) {
     d.hid.forEach((h) => {
-      const b = h.battery ? ` · Батарея: ${h.battery.percent}% (${h.battery.type})` : "";
+      const b = h.battery ? ` · ${t("battery_lbl")}: ${h.battery.percent}% (${h.battery.type})` : "";
       lines.push(`<b>HID:</b> ${h.name} [${h.vid}:${h.pid}]${b}`);
     });
   }
-  box.innerHTML = lines.length ? lines.join("<br/>") : "Геймпады не обнаружены. Подключите контроллер по USB или Bluetooth.";
+  box.innerHTML = lines.length ? lines.join("<br/>") : t("no_dev");
 }
 $("btn-scan-devices").addEventListener("click", refreshDevices);
 
@@ -538,16 +538,16 @@ function buildButtonMatrix() {
     const turboHz = profile.turbo_buttons?.[btn] || 0;
     const isToggle = (profile.toggle_buttons || []).includes(btn);
 
-    const opts = ["NONE", ...ALL_BUTTONS].map((t) => `<option value="${t}" ${t === target ? "selected" : ""}>${t === "NONE" ? "Отключена" : t}</option>`).join("");
+    const opts = ["NONE", ...ALL_BUTTONS].map((tgt) => `<option value="${tgt}" ${tgt === target ? "selected" : ""}>${tgt === "NONE" ? t("btn_disabled") : tgt}</option>`).join("");
 
     card.innerHTML = `
       <div class="btn-card-top">
-        <span>Кнопка ${btn}</span>
+        <span>${t("btn_lbl")} ${btn}</span>
         <select class="select-input remap-sel" data-btn="${btn}">${opts}</select>
       </div>
       <div class="btn-card-opts">
-        <label><input type="checkbox" class="tgl-chk" data-btn="${btn}" ${isToggle ? "checked" : ""}/> Залипание</label>
-        <label><input type="checkbox" class="trb-chk" data-btn="${btn}" ${turboHz > 0 ? "checked" : ""}/> Турбо (${turboHz || 15} Hz)</label>
+        <label><input type="checkbox" class="tgl-chk" data-btn="${btn}" ${isToggle ? "checked" : ""}/> ${t("btn_toggle")}</label>
+        <label><input type="checkbox" class="trb-chk" data-btn="${btn}" ${turboHz > 0 ? "checked" : ""}/> ${t("btn_turbo")} (${turboHz || 15} Hz)</label>
       </div>
     `;
     wrap.appendChild(card);
@@ -669,27 +669,27 @@ $("btn-reset-circ").addEventListener("click", () => {
 });
 
 // --- Telemetry Update ---
-function renderTelemetry(t) {
-  lastTelemetry = t;
+function renderTelemetry(tel) {
+  lastTelemetry = tel;
   if (document.hidden) return;
 
   const connPill = $("conn-pill");
-  if (t.connected) {
+  if (tel.connected) {
     connPill.classList.remove("offline");
     connPill.classList.add("online");
-    $("conn-text").textContent = `Геймпад: Slot ${t.slot}`;
+    $("conn-text").textContent = `${t("gp_slot")} ${tel.slot}`;
   } else {
     connPill.classList.remove("online");
     connPill.classList.add("offline");
-    $("conn-text").textContent = "Ожидание геймпада...";
+    $("conn-text").textContent = t("waiting_gp");
   }
 
-  const bat = t.battery || {};
+  const bat = tel.battery || {};
   $("battery-text").textContent = bat.percent != null ? `${bat.percent}% (${bat.type})` : (bat.type || "—");
-  $("hz-text").textContent = `${Math.round(t.polling_hz || 0)} Hz · ${(t.jitter_ms || 0).toFixed(2)} ms`;
-  updateVirtualBtn(t.virtual_enabled, t.virtual_slot, null);
+  $("hz-text").textContent = `${Math.round(tel.polling_hz || 0)} Hz · ${(tel.jitter_ms || 0).toFixed(2)} ms`;
+  updateVirtualBtn(tel.virtual_enabled, tel.virtual_slot, null);
 
-  const r = t.raw, o = t.out;
+  const r = tel.raw, o = tel.out;
   // SVG Sticks (Y is inverted in SVG coordinates)
   $("svg-ls-raw").setAttribute("cx", 180 + r.lx * 38);
   $("svg-ls-raw").setAttribute("cy", 175 - r.ly * 38);
@@ -747,22 +747,26 @@ function connectWS() {
 // --- Auto-Updater ---
 async function checkForUpdates(manual = false) {
   const lbl = $("update-check-lbl");
-  if (manual && lbl) lbl.textContent = "Проверка...";
+  if (manual && lbl) lbl.textContent = t("upd_checking");
   try {
     const res = await apiGet("/api/update/check");
     if (res.current_version && $("brand-ver")) {
       $("brand-ver").textContent = `Hardware Panel · v${res.current_version}`;
     }
     if (res.update_available) {
-      $("update-title").textContent = `Доступно обновление v${res.latest_version}!`;
-      $("update-sub").textContent = `Текущая версия: v${res.current_version}. Нажмите «Обновить сейчас» для автоматической установки и перезапуска.`;
+      $("update-title").textContent = currentLang === "ru"
+        ? `Доступно обновление v${res.latest_version}!`
+        : `Update v${res.latest_version} available!`;
+      $("update-sub").textContent = currentLang === "ru"
+        ? `Текущая версия: v${res.current_version}. Нажмите «Обновить сейчас» для автоматической установки и перезапуска.`
+        : `Current version: v${res.current_version}. Click "Update now" to install and restart automatically.`;
       $("update-banner").classList.remove("hidden");
-      if (lbl) lbl.textContent = `Найдена v${res.latest_version}`;
+      if (lbl) lbl.textContent = `${t("upd_found")}${res.latest_version}`;
     } else if (manual && lbl) {
-      lbl.textContent = res.error ? `Ошибка: ${res.error}` : `Установлена актуальная версия (v${res.current_version})`;
+      lbl.textContent = res.error ? `Error: ${res.error}` : `${t("upd_latest")}${res.current_version})`;
     }
   } catch {
-    if (manual && lbl) lbl.textContent = "Не удалось проверить обновления";
+    if (manual && lbl) lbl.textContent = t("upd_err_check");
   }
 }
 
@@ -775,14 +779,14 @@ $("btn-check-updates").addEventListener("click", () => checkForUpdates(true));
 $("btn-update-now").addEventListener("click", async () => {
   const btn = $("btn-update-now");
   btn.disabled = true;
-  btn.textContent = "Скачивание...";
+  btn.textContent = t("upd_downloading");
   $("update-progress-wrap").classList.remove("hidden");
 
   const res = await apiPost("/api/update/apply", {});
   if (!res.ok) {
-    showToast(res.error || "Ошибка запуска обновления");
+    showToast(res.error || "Update error");
     btn.disabled = false;
-    btn.textContent = "Обновить сейчас";
+    btn.textContent = t("upd_now");
     return;
   }
 
@@ -790,18 +794,17 @@ $("btn-update-now").addEventListener("click", async () => {
     try {
       const st = await apiGet("/api/update/status");
       $("update-progress-bar").style.width = `${st.progress || 0}%`;
-      $("update-sub").textContent = st.message || "Обновление...";
+      $("update-sub").textContent = st.message || "...";
       if (st.state === "restarting") {
-        btn.textContent = "Перезапуск...";
+        btn.textContent = t("upd_restarting");
         clearInterval(pollTimer);
       } else if (st.state === "error") {
         clearInterval(pollTimer);
-        showToast("Ошибка обновления: " + st.message);
+        showToast("Update error: " + st.message);
         btn.disabled = false;
-        btn.textContent = "Обновить сейчас";
+        btn.textContent = t("upd_now");
       }
     } catch {
-      // Server exited for self-replacement
       clearInterval(pollTimer);
     }
   }, 350);
@@ -938,12 +941,28 @@ function initCurveCanvasInteraction() {
   });
 }
 
+// --- Language Switcher ---
+$("cfg-language").addEventListener("change", async (e) => {
+  const lang = e.target.value;
+  applyLanguage(lang);
+  await apiPost("/api/settings", { language: lang });
+  await refreshProfiles();
+  await refreshDevices();
+  updateVirtualBtn(virtualEnabled, lastTelemetry?.virtual_slot, null);
+});
+
 // Init
 bindStickInputs();
 bindTriggerInputs();
 initCurveCanvasInteraction();
-refreshProfiles().then(() => {
-  refreshDevices();
-  connectWS();
-  setTimeout(() => checkForUpdates(false), 1800);
+apiGet("/api/settings").then((s) => {
+  const lang = s?.language || "en";
+  $("cfg-language").value = lang;
+  applyLanguage(lang);
+}).catch(() => applyLanguage("en")).finally(() => {
+  refreshProfiles().then(() => {
+    refreshDevices();
+    connectWS();
+    setTimeout(() => checkForUpdates(false), 1800);
+  });
 });

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OpenGamepad — Конфигуратор и тестер геймпада</title>
+  <title>OpenGamepad — Gamepad Configurator &amp; Tester</title>
   <link rel="icon" type="image/png" href="/static/icon.png" />
   <link rel="stylesheet" href="/static/style.css" />
 </head>
@@ -15,7 +15,7 @@
         <img src="/static/icon.png" alt="OpenGamepad" class="brand-logo" />
         <div class="brand-text">
           <div class="brand-title">OpenGamepad</div>
-          <div id="brand-ver" class="brand-ver">Hardware Panel · v1.0.5</div>
+          <div id="brand-ver" class="brand-ver">Hardware Panel · v1.0.6</div>
         </div>
       </div>
 
@@ -24,16 +24,16 @@
         <div class="device-card-top">
           <div id="conn-pill" class="status-badge offline">
             <span class="dot"></span>
-            <span id="conn-text">Поиск геймпада...</span>
+            <span id="conn-text" data-i18n="searching">Searching gamepad...</span>
           </div>
         </div>
         <div class="device-metrics">
           <div class="metric">
-            <span class="metric-lbl">Заряд</span>
+            <span class="metric-lbl" data-i18n="charge">Battery</span>
             <span id="battery-text" class="metric-val">—</span>
           </div>
           <div class="metric">
-            <span class="metric-lbl">Опрос</span>
+            <span class="metric-lbl" data-i18n="polling">Polling</span>
             <span id="hz-text" class="metric-val">0 Hz · 0.00 ms</span>
           </div>
         </div>
@@ -43,33 +43,33 @@
       <nav class="nav-menu">
         <button class="tab active" data-tab="tester">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="6"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01" stroke-linecap="round"/></svg>
-          <span>Обзор и тестер</span>
+          <span data-i18n="nav_tester">Overview &amp; Tester</span>
         </button>
         <button class="tab" data-tab="sticks">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
-          <span>Стики и кривые</span>
+          <span data-i18n="nav_sticks">Sticks &amp; Curves</span>
         </button>
         <button class="tab" data-tab="triggers">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke-linejoin="round"/></svg>
-          <span>Триггеры и бамперы</span>
+          <span data-i18n="nav_triggers">Triggers &amp; Bumpers</span>
         </button>
         <button class="tab" data-tab="buttons">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-          <span>Кнопки и ремап</span>
+          <span data-i18n="nav_buttons">Buttons &amp; Remap</span>
         </button>
         <button class="tab" data-tab="profiles">
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-          <span>Профили и драйвер</span>
+          <span data-i18n="nav_profiles">Profiles &amp; Driver</span>
         </button>
       </nav>
 
       <!-- Sidebar Footer: Profile + Virtual Driver -->
       <div class="sidebar-footer">
         <div class="footer-block">
-          <label class="footer-lbl">Активный профиль</label>
+          <label class="footer-lbl" data-i18n="active_profile">Active Profile</label>
           <div class="profile-row">
             <select id="profile-select" class="select-input full"></select>
-            <button id="btn-save-profile" class="btn btn-icon" title="Сохранить профиль">
+            <button id="btn-save-profile" class="btn btn-icon" data-i18n-title="save_title" title="Save Profile">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
             </button>
           </div>
@@ -77,7 +77,7 @@
 
         <button id="btn-virtual-toggle" class="driver-btn">
           <span id="virtual-dot" class="vdot"></span>
-          <span id="virtual-label">Драйвер ViGEmBus: ВЫКЛ</span>
+          <span id="virtual-label" data-i18n="driver_off">ViGEmBus Driver: OFF</span>
         </button>
       </div>
     </aside>
@@ -87,15 +87,15 @@
       <!-- Auto-Update Banner -->
       <div id="update-banner" class="update-banner hidden">
         <div class="update-info">
-          <strong id="update-title">Доступно обновление OpenGamepad!</strong>
-          <span id="update-sub" class="hint">Новая версия готова к установке.</span>
+          <strong id="update-title" data-i18n="upd_avail_title">OpenGamepad update available!</strong>
+          <span id="update-sub" class="hint" data-i18n="upd_avail_sub">New version is ready to install.</span>
           <div id="update-progress-wrap" class="update-progress-wrap hidden">
             <div id="update-progress-bar" class="update-progress-bar"></div>
           </div>
         </div>
         <div class="btn-row">
-          <button id="btn-update-now" class="btn btn-primary btn-sm">Обновить сейчас</button>
-          <button id="btn-update-later" class="btn btn-secondary btn-sm">Позже</button>
+          <button id="btn-update-now" class="btn btn-primary btn-sm" data-i18n="upd_now">Update now</button>
+          <button id="btn-update-later" class="btn btn-secondary btn-sm" data-i18n="upd_later">Later</button>
         </div>
       </div>
 
@@ -103,18 +103,18 @@
       <section id="tab-tester" class="tab-panel active">
         <div class="page-head">
           <div>
-            <h2>Обзор и тестер геймпада</h2>
-            <p class="page-sub">Телеметрия ввода, точность стиков, вибрация и состояние батареи в реальном времени</p>
+            <h2 data-i18n="tab1_title">Overview &amp; Gamepad Tester</h2>
+            <p class="page-sub" data-i18n="tab1_sub">Live input telemetry, stick accuracy, rumble motors and battery status</p>
           </div>
         </div>
 
         <div class="grid-2">
           <div class="card">
             <div class="card-header">
-              <h3>Интерактивная схема</h3>
+              <h3 data-i18n="scheme_title">Interactive Layout</h3>
               <span class="legend">
-                <span><i class="dot-raw"></i> Сырой</span>
-                <span><i class="dot-out"></i> Выход</span>
+                <span><i class="dot-raw"></i> <span data-i18n="legend_raw">Raw</span></span>
+                <span><i class="dot-out"></i> <span data-i18n="legend_out">Output</span></span>
               </span>
             </div>
             <div class="svg-wrap">
@@ -125,9 +125,7 @@
                     <stop offset="100%" stop-color="#11151e"/>
                   </linearGradient>
                 </defs>
-                <!-- Body -->
                 <path d="M165,90 C120,90 85,130 70,210 C55,290 85,345 125,345 C155,345 178,300 205,275 L435,275 C462,300 485,345 515,345 C555,345 585,290 570,210 C555,130 520,90 475,90 Z" fill="url(#gpBodyGrad)" stroke="#2b3346" stroke-width="2.5"/>
-                <!-- Triggers -->
                 <g id="svg-lt">
                   <rect x="120" y="34" width="76" height="24" rx="6" fill="#0d1017" stroke="#2b3346" stroke-width="2"/>
                   <rect id="svg-lt-fill" x="120" y="34" width="0" height="24" rx="6" fill="#00e5ff"/>
@@ -138,34 +136,29 @@
                   <rect id="svg-rt-fill" x="444" y="34" width="0" height="24" rx="6" fill="#7c4dff"/>
                   <text x="482" y="50" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="700">RT</text>
                 </g>
-                <!-- Bumpers -->
                 <rect id="btn-LB" x="115" y="68" width="88" height="20" rx="7" class="gp-btn"/>
                 <text x="159" y="82" text-anchor="middle" class="gp-lbl">LB</text>
                 <rect id="btn-RB" x="437" y="68" width="88" height="20" rx="7" class="gp-btn"/>
                 <text x="481" y="82" text-anchor="middle" class="gp-lbl">RB</text>
 
-                <!-- Left Stick -->
                 <circle cx="180" cy="175" r="46" fill="#0b0d13" stroke="#2b3346" stroke-width="2"/>
                 <circle cx="180" cy="175" r="46" fill="none" stroke="#1d2433" stroke-dasharray="4 4"/>
                 <circle id="svg-ls-raw" cx="180" cy="175" r="6" fill="#64748b" opacity="0.65"/>
                 <circle id="svg-ls-out" cx="180" cy="175" r="9.5" fill="#00e5ff"/>
                 <circle id="btn-LS" cx="180" cy="175" r="16" fill="transparent" stroke="transparent" stroke-width="2" class="gp-btn-ring"/>
 
-                <!-- Right Stick -->
                 <circle cx="400" cy="230" r="46" fill="#0b0d13" stroke="#2b3346" stroke-width="2"/>
                 <circle cx="400" cy="230" r="46" fill="none" stroke="#1d2433" stroke-dasharray="4 4"/>
                 <circle id="svg-rs-raw" cx="400" cy="230" r="6" fill="#64748b" opacity="0.65"/>
                 <circle id="svg-rs-out" cx="400" cy="230" r="9.5" fill="#7c4dff"/>
                 <circle id="btn-RS" cx="400" cy="230" r="16" fill="transparent" stroke="transparent" stroke-width="2" class="gp-btn-ring"/>
 
-                <!-- D-Pad -->
                 <rect id="btn-UP" x="228" y="198" width="24" height="24" rx="4" class="gp-btn"/>
                 <rect id="btn-DOWN" x="228" y="246" width="24" height="24" rx="4" class="gp-btn"/>
                 <rect id="btn-LEFT" x="204" y="222" width="24" height="24" rx="4" class="gp-btn"/>
                 <rect id="btn-RIGHT" x="252" y="222" width="24" height="24" rx="4" class="gp-btn"/>
                 <rect x="228" y="222" width="24" height="24" fill="#171c27"/>
 
-                <!-- Center Buttons -->
                 <rect id="btn-BACK" x="268" y="155" width="28" height="16" rx="8" class="gp-btn"/>
                 <text x="282" y="166" text-anchor="middle" class="gp-lbl-sm">VIEW</text>
                 <circle id="btn-GUIDE" cx="320" cy="145" r="15" class="gp-btn"/>
@@ -173,7 +166,6 @@
                 <rect id="btn-START" x="344" y="155" width="28" height="16" rx="8" class="gp-btn"/>
                 <text x="358" y="166" text-anchor="middle" class="gp-lbl-sm">MENU</text>
 
-                <!-- Face Buttons -->
                 <circle id="btn-Y" cx="465" cy="135" r="16" class="gp-btn"/>
                 <text x="465" y="140" text-anchor="middle" class="gp-lbl">Y</text>
                 <circle id="btn-X" cx="430" cy="170" r="16" class="gp-btn"/>
@@ -194,39 +186,39 @@
           <div class="stack">
             <div class="card">
               <div class="card-header">
-                <h3>Тест круговости стиков</h3>
-                <button id="btn-reset-circ" class="btn btn-sm btn-secondary">Сбросить</button>
+                <h3 data-i18n="circ_title">Stick Circularity Test</h3>
+                <button id="btn-reset-circ" class="btn btn-sm btn-secondary" data-i18n="btn_reset">Reset</button>
               </div>
               <div class="circ-grid">
                 <div class="circ-box">
                   <canvas id="circ-left" width="164" height="164"></canvas>
-                  <div class="circ-stat">Левый стик · Ошибка <strong id="circ-err-l">0.0%</strong></div>
+                  <div class="circ-stat"><span data-i18n="left_stick_lbl">Left Stick · Error</span> <strong id="circ-err-l">0.0%</strong></div>
                 </div>
                 <div class="circ-box">
                   <canvas id="circ-right" width="164" height="164"></canvas>
-                  <div class="circ-stat">Правый стик · Ошибка <strong id="circ-err-r">0.0%</strong></div>
+                  <div class="circ-stat"><span data-i18n="right_stick_lbl">Right Stick · Error</span> <strong id="circ-err-r">0.0%</strong></div>
                 </div>
               </div>
             </div>
 
             <div class="card">
               <div class="card-header">
-                <h3>Устройства и вибрация</h3>
-                <button id="btn-scan-devices" class="btn btn-sm btn-secondary">Обновить</button>
+                <h3 data-i18n="dev_rumble_title">Devices &amp; Rumble</h3>
+                <button id="btn-scan-devices" class="btn btn-sm btn-secondary" data-i18n="btn_refresh">Refresh</button>
               </div>
-              <div id="device-info-box" class="device-info">Поиск подключённых контроллеров...</div>
+              <div id="device-info-box" class="device-info" data-i18n="scanning_dev">Scanning connected controllers...</div>
               <div class="rumble-controls">
                 <div class="slider-row">
-                  <label>Левый мотор (тяжёлый): <strong id="rumble-l-val">70%</strong></label>
+                  <label><span data-i18n="motor_l">Left Motor (Heavy):</span> <strong id="rumble-l-val">70%</strong></label>
                   <input type="range" id="rumble-l" min="0" max="100" value="70" />
                 </div>
                 <div class="slider-row">
-                  <label>Правый мотор (лёгкий): <strong id="rumble-r-val">70%</strong></label>
+                  <label><span data-i18n="motor_r">Right Motor (Light):</span> <strong id="rumble-r-val">70%</strong></label>
                   <input type="range" id="rumble-r" min="0" max="100" value="70" />
                 </div>
                 <div class="btn-row">
-                  <button id="btn-test-rumble" class="btn btn-primary btn-sm">Запустить тест вибрации</button>
-                  <button id="btn-stop-rumble" class="btn btn-secondary btn-sm">Стоп</button>
+                  <button id="btn-test-rumble" class="btn btn-primary btn-sm" data-i18n="btn_test_rumble">Run Rumble Test</button>
+                  <button id="btn-stop-rumble" class="btn btn-secondary btn-sm" data-i18n="btn_stop">Stop</button>
                 </div>
               </div>
             </div>
@@ -238,16 +230,16 @@
       <section id="tab-sticks" class="tab-panel">
         <div class="page-head">
           <div>
-            <h2>Стики и кривые отклика</h2>
-            <p class="page-sub">Настройте мёртвые зоны, чувствительность и геометрию кривой для каждого стика</p>
+            <h2 data-i18n="tab2_title">Sticks &amp; Response Curves</h2>
+            <p class="page-sub" data-i18n="tab2_sub">Configure deadzones, sensitivity and response curve geometry for each stick</p>
           </div>
           <div class="head-controls">
             <div class="seg-group">
-              <button class="seg active" data-stick="left_stick">Левый стик (LS)</button>
-              <button class="seg" data-stick="right_stick">Правый стик (RS)</button>
+              <button class="seg active" data-stick="left_stick" data-i18n="seg_ls">Left Stick (LS)</button>
+              <button class="seg" data-stick="right_stick" data-i18n="seg_rs">Right Stick (RS)</button>
             </div>
             <label class="checkbox-pill">
-              <input type="checkbox" id="chk-swap-sticks" /> Поменять стики
+              <input type="checkbox" id="chk-swap-sticks" /> <span data-i18n="swap_sticks">Swap Sticks</span>
             </label>
           </div>
         </div>
@@ -255,14 +247,14 @@
         <div class="grid-2">
           <div class="card">
             <div class="card-header">
-              <h3>График кривой отклика</h3>
-              <span class="hint">Тяните точки или кривую · ПКМ — удалить точку</span>
+              <h3 data-i18n="curve_title">Response Curve Graph</h3>
+              <span class="hint" data-i18n="curve_hint">Drag points or curve · Right-click to remove</span>
             </div>
             <canvas id="curve-canvas" width="420" height="420" class="curve-canvas"></canvas>
             <div id="custom-points-editor" class="custom-points hidden">
               <div class="btn-row" style="justify-content: space-between; margin-bottom: 6px;">
-                <span class="hint">Точки фиксации (<span id="cp-count">5</span>):</span>
-                <button id="btn-reset-points" class="btn btn-sm btn-secondary">Выровнять точки</button>
+                <span class="hint"><span data-i18n="fix_points">Fixation points</span> (<span id="cp-count">5</span>):</span>
+                <button id="btn-reset-points" class="btn btn-sm btn-secondary" data-i18n="align_points">Align points</button>
               </div>
               <div class="points-row">
                 <label>25% <input type="range" class="cp-slider" data-idx="1" min="0" max="100" value="25" /></label>
@@ -274,64 +266,64 @@
 
           <div class="card">
             <div class="card-header">
-              <h3>Параметры стика</h3>
-              <button id="btn-reset-stick" class="btn btn-sm btn-secondary">Сброс</button>
+              <h3 data-i18n="stick_params">Stick Parameters</h3>
+              <button id="btn-reset-stick" class="btn btn-sm btn-secondary" data-i18n="btn_reset">Reset</button>
             </div>
             <div class="form-stack">
               <div class="slider-row">
-                <label>Внутренняя мёртвая зона (Deadzone): <strong id="val-dz-in">8%</strong></label>
+                <label><span data-i18n="dz_in">Inner Deadzone:</span> <strong id="val-dz-in">8%</strong></label>
                 <input type="range" id="st-dz-in" min="0" max="50" value="8" />
               </div>
               <div class="slider-row">
-                <label>Внешняя мёртвая зона (Outer): <strong id="val-dz-out">100%</strong></label>
+                <label><span data-i18n="dz_out">Outer Deadzone:</span> <strong id="val-dz-out">100%</strong></label>
                 <input type="range" id="st-dz-out" min="55" max="100" value="100" />
               </div>
               <div class="slider-row">
-                <label>Анти-мёртвая зона (Anti-Deadzone): <strong id="val-anti-dz">0%</strong></label>
+                <label><span data-i18n="anti_dz">Anti-Deadzone:</span> <strong id="val-anti-dz">0%</strong></label>
                 <input type="range" id="st-anti-dz" min="0" max="35" value="0" />
               </div>
 
               <div class="row-2">
                 <div>
-                  <label class="field-lbl">Форма мёртвой зоны</label>
+                  <label class="field-lbl" data-i18n="dz_shape">Deadzone Shape</label>
                   <select id="st-dz-shape" class="select-input full">
-                    <option value="radial">Радиальная (Круг)</option>
-                    <option value="axial">Осевая (Крест)</option>
+                    <option value="radial" data-i18n="shape_radial">Radial (Circle)</option>
+                    <option value="axial" data-i18n="shape_axial">Axial (Cross)</option>
                   </select>
                 </div>
                 <div>
-                  <label class="field-lbl">Тип кривой</label>
+                  <label class="field-lbl" data-i18n="curve_type">Curve Type</label>
                   <select id="st-curve-type" class="select-input full">
-                    <option value="linear">Линейная (1:1)</option>
-                    <option value="power">Степенная (Exponent)</option>
-                    <option value="precision">Точная (Плавный центр)</option>
-                    <option value="instant">Мгновенная (Быстрый флик)</option>
-                    <option value="s_curve">S-Кривая (Smoothstep)</option>
-                    <option value="custom">Своя (5 точек)</option>
+                    <option value="linear" data-i18n="curve_linear">Linear (1:1)</option>
+                    <option value="power" data-i18n="curve_power">Power (Exponent)</option>
+                    <option value="precision" data-i18n="curve_precision">Precision (Smooth Center)</option>
+                    <option value="instant" data-i18n="curve_instant">Instant (Quick Flick)</option>
+                    <option value="s_curve" data-i18n="curve_s">S-Curve (Smoothstep)</option>
+                    <option value="custom" data-i18n="curve_custom">Custom (5+ points)</option>
                   </select>
                 </div>
               </div>
 
               <div class="slider-row">
-                <label>Экспонента кривой: <strong id="val-exp">1.00</strong></label>
+                <label><span data-i18n="curve_exp">Curve Exponent:</span> <strong id="val-exp">1.00</strong></label>
                 <input type="range" id="st-exp" min="25" max="350" value="100" />
               </div>
               <div class="slider-row">
-                <label>Чувствительность по X: <strong id="val-sens-x">1.00x</strong></label>
+                <label><span data-i18n="sens_x">X Sensitivity:</span> <strong id="val-sens-x">1.00x</strong></label>
                 <input type="range" id="st-sens-x" min="20" max="250" value="100" />
               </div>
               <div class="slider-row">
-                <label>Чувствительность по Y: <strong id="val-sens-y">1.00x</strong></label>
+                <label><span data-i18n="sens_y">Y Sensitivity:</span> <strong id="val-sens-y">1.00x</strong></label>
                 <input type="range" id="st-sens-y" min="20" max="250" value="100" />
               </div>
               <div class="slider-row">
-                <label>Сглаживание (Фильтр дрожания): <strong id="val-smooth">0%</strong></label>
+                <label><span data-i18n="smoothing">Smoothing (Jitter Filter):</span> <strong id="val-smooth">0%</strong></label>
                 <input type="range" id="st-smooth" min="0" max="85" value="0" />
               </div>
 
               <div class="btn-row">
-                <label class="checkbox-pill"><input type="checkbox" id="st-inv-x" /> Инвертировать X</label>
-                <label class="checkbox-pill"><input type="checkbox" id="st-inv-y" /> Инвертировать Y</label>
+                <label class="checkbox-pill"><input type="checkbox" id="st-inv-x" /> <span data-i18n="inv_x">Invert X</span></label>
+                <label class="checkbox-pill"><input type="checkbox" id="st-inv-y" /> <span data-i18n="inv_y">Invert Y</span></label>
               </div>
             </div>
           </div>
@@ -342,19 +334,19 @@
       <section id="tab-triggers" class="tab-panel">
         <div class="page-head">
           <div>
-            <h2>Триггеры и бамперы</h2>
-            <p class="page-sub">Настройка хода курков, режима Hair-Trigger и быстрого обмена LT/RT и LB/RB</p>
+            <h2 data-i18n="tab3_title">Triggers &amp; Bumpers</h2>
+            <p class="page-sub" data-i18n="tab3_sub">Adjust trigger travel, Hair-Trigger mode and quick LT/RT &amp; LB/RB swap</p>
           </div>
           <div class="head-controls">
-            <label class="checkbox-pill"><input type="checkbox" id="chk-swap-triggers" /> Поменять LT ↔ RT</label>
-            <label class="checkbox-pill"><input type="checkbox" id="chk-swap-bumpers" /> Поменять LB ↔ RB</label>
+            <label class="checkbox-pill"><input type="checkbox" id="chk-swap-triggers" /> <span data-i18n="swap_tr">Swap LT ↔ RT</span></label>
+            <label class="checkbox-pill"><input type="checkbox" id="chk-swap-bumpers" /> <span data-i18n="swap_bmp">Swap LB ↔ RB</span></label>
           </div>
         </div>
 
         <div class="grid-2">
           <div class="card" data-trig="left_trigger">
             <div class="card-header">
-              <h3>Левый триггер (LT)</h3>
+              <h3 data-i18n="lt_title">Left Trigger (LT)</h3>
               <span id="lt-live-pct" class="badge">0% → 0%</span>
             </div>
             <div class="trig-meter">
@@ -363,26 +355,26 @@
             </div>
             <div class="form-stack">
               <div class="slider-row">
-                <label>Мёртвая зона начала: <strong id="lt-dz-in-val">4%</strong></label>
+                <label><span data-i18n="tr_dz_in">Start Deadzone:</span> <strong id="lt-dz-in-val">4%</strong></label>
                 <input type="range" id="lt-dz-in" min="0" max="50" value="4" />
               </div>
               <div class="slider-row">
-                <label>Hair-Trigger (Порог 100%): <strong id="lt-dz-out-val">100%</strong></label>
+                <label><span data-i18n="tr_hair">Hair-Trigger (100% Threshold):</span> <strong id="lt-dz-out-val">100%</strong></label>
                 <input type="range" id="lt-dz-out" min="10" max="100" value="100" />
               </div>
               <div class="slider-row">
-                <label>Экспонента кривой: <strong id="lt-exp-val">1.00</strong></label>
+                <label><span data-i18n="curve_exp">Curve Exponent:</span> <strong id="lt-exp-val">1.00</strong></label>
                 <input type="range" id="lt-exp" min="25" max="350" value="100" />
               </div>
               <label class="checkbox-pill">
-                <input type="checkbox" id="lt-digital" /> Цифровой режим (мгновенно 0% или 100%)
+                <input type="checkbox" id="lt-digital" /> <span data-i18n="tr_digital">Digital Mode (instant 0% or 100%)</span>
               </label>
             </div>
           </div>
 
           <div class="card" data-trig="right_trigger">
             <div class="card-header">
-              <h3>Правый триггер (RT)</h3>
+              <h3 data-i18n="rt_title">Right Trigger (RT)</h3>
               <span id="rt-live-pct" class="badge">0% → 0%</span>
             </div>
             <div class="trig-meter">
@@ -391,19 +383,19 @@
             </div>
             <div class="form-stack">
               <div class="slider-row">
-                <label>Мёртвая зона начала: <strong id="rt-dz-in-val">4%</strong></label>
+                <label><span data-i18n="tr_dz_in">Start Deadzone:</span> <strong id="rt-dz-in-val">4%</strong></label>
                 <input type="range" id="rt-dz-in" min="0" max="50" value="4" />
               </div>
               <div class="slider-row">
-                <label>Hair-Trigger (Порог 100%): <strong id="rt-dz-out-val">100%</strong></label>
+                <label><span data-i18n="tr_hair">Hair-Trigger (100% Threshold):</span> <strong id="rt-dz-out-val">100%</strong></label>
                 <input type="range" id="rt-dz-out" min="10" max="100" value="100" />
               </div>
               <div class="slider-row">
-                <label>Экспонента кривой: <strong id="rt-exp-val">1.00</strong></label>
+                <label><span data-i18n="curve_exp">Curve Exponent:</span> <strong id="rt-exp-val">1.00</strong></label>
                 <input type="range" id="rt-exp" min="25" max="350" value="100" />
               </div>
               <label class="checkbox-pill">
-                <input type="checkbox" id="rt-digital" /> Цифровой режим (мгновенно 0% или 100%)
+                <input type="checkbox" id="rt-digital" /> <span data-i18n="tr_digital">Digital Mode (instant 0% or 100%)</span>
               </label>
             </div>
           </div>
@@ -414,10 +406,10 @@
       <section id="tab-buttons" class="tab-panel">
         <div class="page-head">
           <div>
-            <h2>Кнопки, турбо и ремап</h2>
-            <p class="page-sub">Переназначение кнопок, режим быстрого огня (Turbo) и фиксация нажатия</p>
+            <h2 data-i18n="tab4_title">Buttons, Turbo &amp; Remap</h2>
+            <p class="page-sub" data-i18n="tab4_sub">Button remapping, Rapid-Fire (Turbo) and Toggle latch mode</p>
           </div>
-          <button id="btn-reset-remap" class="btn btn-sm btn-secondary">Сбросить все кнопки</button>
+          <button id="btn-reset-remap" class="btn btn-sm btn-secondary" data-i18n="reset_btns">Reset All Buttons</button>
         </div>
         <div class="card">
           <div id="button-matrix" class="button-matrix"></div>
@@ -428,28 +420,28 @@
       <section id="tab-profiles" class="tab-panel">
         <div class="page-head">
           <div>
-            <h2>Профили и драйвер ViGEmBus</h2>
-            <p class="page-sub">Управление профилями, частотой опроса и параметрами виртуального контроллера</p>
+            <h2 data-i18n="tab5_title">Profiles &amp; ViGEmBus Driver</h2>
+            <p class="page-sub" data-i18n="tab5_sub">Manage profiles, polling rate, language and virtual controller settings</p>
           </div>
         </div>
 
         <div class="grid-2">
           <div class="card">
             <div class="card-header">
-              <h3>Профили</h3>
+              <h3 data-i18n="profiles_card">Profiles</h3>
             </div>
             <div class="form-stack">
               <div class="row-2">
-                <input type="text" id="new-profile-name" class="text-input" placeholder="Название нового профиля..." />
-                <button id="btn-create-profile" class="btn btn-primary">Создать профиль</button>
+                <input type="text" id="new-profile-name" class="text-input" data-i18n-ph="new_prof_ph" placeholder="New profile name..." />
+                <button id="btn-create-profile" class="btn btn-primary" data-i18n="btn_create_prof">Create Profile</button>
               </div>
               <div class="btn-row">
-                <button id="btn-export-profile" class="btn btn-secondary">Экспорт JSON</button>
+                <button id="btn-export-profile" class="btn btn-secondary" data-i18n="btn_export">Export JSON</button>
                 <label class="btn btn-secondary">
-                  Импорт JSON
+                  <span data-i18n="btn_import">Import JSON</span>
                   <input type="file" id="import-profile-file" accept=".json" hidden />
                 </label>
-                <button id="btn-delete-profile" class="btn btn-danger">Удалить текущий</button>
+                <button id="btn-delete-profile" class="btn btn-danger" data-i18n="btn_delete_prof">Delete Current</button>
               </div>
               <div id="profiles-list" class="profiles-list"></div>
             </div>
@@ -457,22 +449,29 @@
 
           <div class="card">
             <div class="card-header">
-              <h3>Настройки моста и драйвера</h3>
+              <h3 data-i18n="bridge_card">Bridge &amp; Driver Settings</h3>
             </div>
             <div class="form-stack">
               <div class="slider-row">
-                <label>Частота опроса (Polling Rate): <strong id="val-polling">250 Hz</strong></label>
-                <select id="cfg-polling" class="select-input full">
-                  <option value="125">125 Hz (8.0 ms — стандарт)</option>
-                  <option value="250">250 Hz (4.0 ms — оптимально)</option>
-                  <option value="500">500 Hz (2.0 ms — киберспорт)</option>
-                  <option value="1000">1000 Hz (1.0 ms — максимум)</option>
+                <label data-i18n="lang_label">Interface Language:</label>
+                <select id="cfg-language" class="select-input full">
+                  <option value="en">English</option>
+                  <option value="ru">Русский</option>
                 </select>
               </div>
               <div class="slider-row">
-                <label>Источник ввода (XInput Slot):</label>
+                <label><span data-i18n="polling_rate">Polling Rate:</span> <strong id="val-polling">250 Hz</strong></label>
+                <select id="cfg-polling" class="select-input full">
+                  <option value="125">125 Hz (8.0 ms)</option>
+                  <option value="250">250 Hz (4.0 ms)</option>
+                  <option value="500">500 Hz (2.0 ms)</option>
+                  <option value="1000">1000 Hz (1.0 ms)</option>
+                </select>
+              </div>
+              <div class="slider-row">
+                <label data-i18n="input_src">Input Source (XInput Slot):</label>
                 <select id="cfg-source" class="select-input full">
-                  <option value="auto">Автоматически (первый физический слот)</option>
+                  <option value="auto" data-i18n="src_auto">Auto (first physical slot)</option>
                   <option value="xinput:0">XInput Slot 0</option>
                   <option value="xinput:1">XInput Slot 1</option>
                   <option value="xinput:2">XInput Slot 2</option>
@@ -480,18 +479,18 @@
                 </select>
               </div>
               <label class="checkbox-pill">
-                <input type="checkbox" id="cfg-rumble-pass" checked /> Передавать вибрацию из игр на геймпад
+                <input type="checkbox" id="cfg-rumble-pass" checked /> <span data-i18n="rumble_pass">Pass game rumble to physical gamepad</span>
               </label>
               <div class="slider-row">
-                <label>Сила вибрации (Gain): <strong id="val-rumble-gain">100%</strong></label>
+                <label><span data-i18n="rumble_gain">Rumble Gain:</span> <strong id="val-rumble-gain">100%</strong></label>
                 <input type="range" id="cfg-rumble-gain" min="0" max="100" value="100" />
               </div>
               <div class="info-box">
-                <strong>Автоматическая работа:</strong><br/>
-                OpenGamepad автоматически запускает виртуальный контроллер <b>Xbox 360 (ViGEmBus)</b> и привязывает активный профиль к вашему геймпаду. При сворачивании в трей все настройки продолжают работать в играх.
+                <strong data-i18n="auto_info_title">Automatic Operation:</strong><br/>
+                <span data-i18n="auto_info_body">OpenGamepad automatically starts the virtual Xbox 360 controller (ViGEmBus) and binds the active profile to your gamepad. When minimized to tray, all settings keep running in games.</span>
               </div>
               <div class="btn-row">
-                <button id="btn-check-updates" class="btn btn-secondary">Проверить обновления</button>
+                <button id="btn-check-updates" class="btn btn-secondary" data-i18n="btn_check_upd">Check for updates</button>
                 <span id="update-check-lbl" class="hint"></span>
               </div>
             </div>
@@ -502,6 +501,7 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
+  <script src="/static/i18n.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>
