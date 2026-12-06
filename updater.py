@@ -14,7 +14,7 @@ import threading
 import urllib.request
 from typing import Any
 
-APP_VERSION = "1.0.12"
+APP_VERSION = "1.0.13"
 GITHUB_REPO = "wolfryee-collab/OpenGamepad"
 RELEASES_LATEST_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 
@@ -153,11 +153,12 @@ class AppUpdater:
             ps_exe = exe_path.replace("'", "''")
             ps_new = new_path.replace("'", "''")
             ps_script = (
-                "Remove-Item Env:_MEIPASS2 -ErrorAction SilentlyContinue;\n"
+                "Get-ChildItem Env: | Where-Object { $_.Name -like '_MEI*' -or $_.Name -like '_PYI*' } | ForEach-Object { Remove-Item \"Env:$($_.Name)\" -ErrorAction SilentlyContinue };\n"
+                "$env:PYINSTALLER_RESET_ENVIRONMENT = '1';\n"
                 f"foreach ($id in @({pid}, {ppid})) {{\n"
                 "  try { $pr = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($pr) { $pr.WaitForExit(10000) | Out-Null } } catch {}\n"
                 "}\n"
-                "Start-Sleep -Milliseconds 400;\n"
+                "Start-Sleep -Milliseconds 500;\n"
                 "$replaced = $false;\n"
                 "for ($i = 0; $i -lt 30; $i++) {\n"
                 "  try {\n"
@@ -169,11 +170,15 @@ class AppUpdater:
                 "  }\n"
                 "}\n"
                 "if ($replaced) {\n"
-                f"  Start-Process -FilePath '{ps_exe}';\n"
+                f"  Start-Process -FilePath 'explorer.exe' -ArgumentList '\"{ps_exe}\"';\n"
                 "}\n"
             )
             encoded = base64.b64encode(ps_script.encode("utf-16le")).decode("ascii")
-            clean_env = {k: v for k, v in os.environ.items() if k.upper() != "_MEIPASS2"}
+            clean_env = {
+                k: v for k, v in os.environ.items()
+                if not k.upper().startswith("_MEI") and not k.upper().startswith("_PYI")
+            }
+            clean_env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
             # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP (do NOT combine with DETACHED_PROCESS or PowerShell exits silently)
             creationflags = 0x08000000 | 0x00000200
             subprocess.Popen(
