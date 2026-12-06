@@ -9,11 +9,18 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from typing import Any
+
+try:
+    import hid
+except ImportError:
+    hid = None
 
 HIDHIDE_CLI_PATHS = [
     r"C:\Program Files\Nefarius Software Solutions\HidHide\x64\HidHideCLI.exe",
@@ -42,21 +49,54 @@ def _run_cli(args: list[str], elevate: bool = False) -> tuple[int, str]:
         return -1, "HidHideCLI.exe not found"
 
     if elevate and not _is_admin():
-        # Run elevated via PowerShell Start-Process -Verb RunAs -Wait
         arg_str = " ".join(f'"{a}"' if " " in a else a for a in args)
-        res = ctypes.windll.shell32.ShellExecuteW(
-            None, "runas", cli, arg_str, None, 0
-        )
-        # ShellExecuteW returns > 32 on success
-        return (0, "OK") if res > 32 else (1, f"Elevation cancelled or failed ({res})")
+        res = ctypes.windll.shell32.ShellExecuteW(None, "runas", cli, arg_str, None, 0)
+        if res > 32:
+            time.sleep(0.7)
+            return 0, "OK"
+        return 1, f"Elevation cancelled or failed ({res})"
 
-    p = subprocess.run(
-        [cli, *args],
-        capture_output=True,
-        text=True,
-        creationflags=0x08000000,  # CREATE_NO_WINDOW
-    )
-    return p.returncode, (p.stdout or p.stderr or "").strip()
+    try:
+        p = subprocess.run(
+            [cli, *args],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=5,
+            creationflags=0x08000000,  # CREATE_NO_WINDOW
+        )
+        out = (p.stdout or p.stderr or b"").decode("utf-8", errors="replace").strip()
+        return p.returncode, out
+    except Exception as exc:
+        return 1, str(exc)
+
+
+def _enumerate_physical_hid_instances() -> list[dict[str, str]]:
+    """Use hidapi to reliably find physical gamepad Windows Device Instance IDs."""
+    if hid is None:
+        return []
+    found: dict[str, str] = {}
+    try:
+        for d in hid.enumerate():
+            up = d.get("usage_page", 0)
+            u = d.get("usage", 0)
+            if (up, u) not in {(0x01, 0x04), (0x01, 0x05)}:
+                continue
+            vid = d.get("vendor_id", 0)
+            pid = d.get("product_id", 0)
+            pname = d.get("product_string") or f"HID Gamepad ({vid:04X}:{pid:04X})"
+            raw_path = d.get("path", b"")
+            p = raw_path.decode(errors="ignore") if isinstance(raw_path, (bytes, bytearray)) else str(raw_path)
+            parts = p.lstrip("\\?").split("#")
+            if len(parts) < 3:
+                continue
+            inst = "\\".join(parts[:3]).upper()
+            # Skip ViGEmBus virtual Xbox 360 controller
+            if "VID_045E&PID_028E" in inst and "XBOX 360 FOR WINDOWS" in pname.upper():
+                continue
+            found[inst] = pname
+    except Exception:
+        pass
+    return [{"instance": k, "name": v} for k, v in found.items()]
 
 
 def get_status() -> dict[str, Any]:
@@ -67,44 +107,33 @@ def get_status() -> dict[str, Any]:
             "cloaking": False,
             "whitelisted": False,
             "devices": [],
+            "hidden_instances": [],
         }
 
     cloaking = False
     whitelisted = False
-    devices: list[dict] = []
+    hidden_instances: list[str] = []
 
     rc, out = _run_cli(["--cloak-state"])
     if rc == 0 and out:
-        try:
-            data = json.loads(out)
-            cloaking = bool(data.get("cloak", False)) if isinstance(data, dict) else False
-        except Exception:
-            cloaking = "true" in out.lower()
+        cloaking = "--cloak-on" in out.lower()
 
     rc2, out2 = _run_cli(["--app-list"])
     exe_lower = os.path.abspath(sys.executable).lower()
     if rc2 == 0 and out2:
         whitelisted = exe_lower in out2.lower()
 
-    rc3, out3 = _run_cli(["--dev-gaming"])
+    rc3, out3 = _run_cli(["--dev-list"])
     if rc3 == 0 and out3:
-        try:
-            parsed = json.loads(out3)
-            if isinstance(parsed, list):
-                for item in parsed:
-                    devices.append({
-                        "name": item.get("friendlyName") or item.get("product") or "Controller",
-                        "instance": item.get("deviceInstancePath") or "",
-                        "hidden": bool(item.get("hidden", False)),
-                    })
-        except Exception:
-            pass
+        hidden_instances = re.findall(r'--dev-hide\s+"([^"]+)"', out3)
 
+    devices = _enumerate_physical_hid_instances()
     return {
         "installed": True,
         "cloaking": cloaking,
         "whitelisted": whitelisted,
         "devices": devices,
+        "hidden_instances": hidden_instances,
     }
 
 
@@ -117,19 +146,12 @@ def enable_cloaking() -> dict[str, Any]:
     exe_path = os.path.abspath(sys.executable)
     args = ["--app-reg", exe_path]
 
-    # Hide physical controllers, skip ViGEm virtual Xbox 360 (VID_045E&PID_028E if virtual, or hide all non-ViGEm)
     hidden_any = False
     for dev in st.get("devices", []):
         inst = dev.get("instance", "")
-        if not inst:
-            continue
-        # ViGEmBus Xbox 360 virtual device instances typically contain IG_ or VID_045E&PID_028E&...;
-        # avoid hiding virtual ViGEm devices if identifiable by friendlyName
-        fname = (dev.get("name") or "").lower()
-        if "virtual" in fname or "vigem" in fname:
-            continue
-        args.extend(["--dev-hide", inst])
-        hidden_any = True
+        if inst:
+            args.extend(["--dev-hide", inst])
+            hidden_any = True
 
     args.extend(["--inv-off", "--cloak-on"])
     rc, msg = _run_cli(args, elevate=True)
@@ -146,9 +168,12 @@ def disable_cloaking() -> dict[str, Any]:
 
     st = get_status()
     args = ["--cloak-off"]
+    for inst in st.get("hidden_instances", []):
+        if inst:
+            args.extend(["--dev-unhide", inst])
     for dev in st.get("devices", []):
         inst = dev.get("instance", "")
-        if inst:
+        if inst and inst not in st.get("hidden_instances", []):
             args.extend(["--dev-unhide", inst])
 
     rc, msg = _run_cli(args, elevate=True)
