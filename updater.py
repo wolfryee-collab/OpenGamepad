@@ -9,11 +9,12 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import urllib.request
 from typing import Any
 
-APP_VERSION = "1.0.6"
+APP_VERSION = "1.0.7"
 GITHUB_REPO = "wolfryee-collab/OpenGamepad"
 RELEASES_LATEST_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 
@@ -171,7 +172,8 @@ class AppUpdater:
                 "}\n"
             )
             encoded = base64.b64encode(ps_script.encode("utf-16le")).decode("ascii")
-            creationflags = 0x08000000 | 0x00000008  # CREATE_NO_WINDOW | DETACHED_PROCESS
+            # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP (do NOT combine with DETACHED_PROCESS or PowerShell exits silently)
+            creationflags = 0x08000000 | 0x00000200
             subprocess.Popen(
                 [
                     "powershell.exe",
@@ -184,6 +186,10 @@ class AppUpdater:
                     "-EncodedCommand",
                     encoded,
                 ],
+                cwd=tempfile.gettempdir(),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
                 creationflags=creationflags,
                 close_fds=True,
             )
