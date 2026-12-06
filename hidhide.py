@@ -137,6 +137,32 @@ def get_status() -> dict[str, Any]:
     }
 
 
+def _run_elevated_script(commands: list[str]) -> tuple[int, str]:
+    """Run one or more commands in a single elevated PowerShell process (single UAC prompt)."""
+    ps_body = "\n".join(commands)
+    temp_ps = os.path.join(tempfile.gettempdir(), f"og_hidhide_{os.getpid()}.ps1")
+    with open(temp_ps, "w", encoding="utf-8-sig") as f:
+        f.write(ps_body + f"\nRemove-Item -LiteralPath '{temp_ps}' -ErrorAction SilentlyContinue\n")
+
+    if _is_admin():
+        p = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", temp_ps],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=15,
+            creationflags=0x08000000,
+        )
+        return p.returncode, (p.stdout or p.stderr or b"").decode("utf-8", errors="replace").strip()
+
+    res = ctypes.windll.shell32.ShellExecuteW(
+        None, "runas", "powershell.exe", f'-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{temp_ps}"', None, 0
+    )
+    if res > 32:
+        time.sleep(1.2)
+        return 0, "OK"
+    return 1, f"Elevation cancelled or failed ({res})"
+
+
 def enable_cloaking() -> dict[str, Any]:
     cli = find_hidhide_cli()
     if not cli:
@@ -146,19 +172,24 @@ def enable_cloaking() -> dict[str, Any]:
     exe_path = os.path.abspath(sys.executable)
     args = ["--app-reg", exe_path]
 
-    hidden_any = False
+    hidden_instances: list[str] = []
     for dev in st.get("devices", []):
         inst = dev.get("instance", "")
         if inst:
             args.extend(["--dev-hide", inst])
-            hidden_any = True
+            hidden_instances.append(inst)
 
     args.extend(["--inv-off", "--cloak-on"])
-    rc, msg = _run_cli(args, elevate=True)
+    arg_str = " ".join(f'"{a}"' if " " in a else a for a in args)
+    cmds = [f'& "{cli}" {arg_str}']
+    for inst in hidden_instances:
+        cmds.append(f'pnputil /restart-device "{inst}" | Out-Null')
+
+    rc, msg = _run_elevated_script(cmds)
     if rc != 0:
         return {"ok": False, "error": msg}
 
-    return {"ok": True, "hidden_any": hidden_any, "status": get_status()}
+    return {"ok": True, "hidden_any": bool(hidden_instances), "status": get_status()}
 
 
 def disable_cloaking() -> dict[str, Any]:
@@ -168,15 +199,18 @@ def disable_cloaking() -> dict[str, Any]:
 
     st = get_status()
     args = ["--cloak-off"]
-    for inst in st.get("hidden_instances", []):
+    all_inst = list(dict.fromkeys([*st.get("hidden_instances", []), *(d.get("instance", "") for d in st.get("devices", []))]))
+    for inst in all_inst:
         if inst:
             args.extend(["--dev-unhide", inst])
-    for dev in st.get("devices", []):
-        inst = dev.get("instance", "")
-        if inst and inst not in st.get("hidden_instances", []):
-            args.extend(["--dev-unhide", inst])
 
-    rc, msg = _run_cli(args, elevate=True)
+    arg_str = " ".join(f'"{a}"' if " " in a else a for a in args)
+    cmds = [f'& "{cli}" {arg_str}']
+    for inst in all_inst:
+        if inst:
+            cmds.append(f'pnputil /restart-device "{inst}" | Out-Null')
+
+    rc, msg = _run_elevated_script(cmds)
     if rc != 0:
         return {"ok": False, "error": msg}
     return {"ok": True, "status": get_status()}
