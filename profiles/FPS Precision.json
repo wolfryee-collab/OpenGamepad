@@ -1,0 +1,113 @@
+{
+  "name": "FPS Precision",
+  "description": "Точный прицел (S-кривая R-стика, Hair-Trigger 18%)",
+  "polling_rate_hz": 250,
+  "left_stick": {
+    "deadzone_inner": 0.06,
+    "deadzone_outer": 1.0,
+    "anti_deadzone": 0.0,
+    "deadzone_shape": "radial",
+    "curve_type": "instant",
+    "curve_exponent": 1.0,
+    "custom_points": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.25,
+        0.25
+      ],
+      [
+        0.5,
+        0.5
+      ],
+      [
+        0.75,
+        0.75
+      ],
+      [
+        1.0,
+        1.0
+      ]
+    ],
+    "sensitivity_x": 1.0,
+    "sensitivity_y": 1.0,
+    "smoothing": 0.0,
+    "invert_x": false,
+    "invert_y": false
+  },
+  "right_stick": {
+    "deadzone_inner": 0.04,
+    "deadzone_outer": 1.0,
+    "anti_deadzone": 0.0,
+    "deadzone_shape": "radial",
+    "curve_type": "precision",
+    "curve_exponent": 1.0,
+    "custom_points": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.25,
+        0.25
+      ],
+      [
+        0.5,
+        0.5
+      ],
+      [
+        0.75,
+        0.75
+      ],
+      [
+        1.0,
+        1.0
+      ]
+    ],
+    "sensitivity_x": 1.15,
+    "sensitivity_y": 1.05,
+    "smoothing": 0.0,
+    "invert_x": false,
+    "invert_y": false
+  },
+  "left_trigger": {
+    "deadzone_inner": 0.04,
+    "deadzone_outer": 0.18,
+    "curve_exponent": 1.0,
+    "digital_mode": false,
+    "digital_threshold": 0.15
+  },
+  "right_trigger": {
+    "deadzone_inner": 0.04,
+    "deadzone_outer": 0.18,
+    "curve_exponent": 1.0,
+    "digital_mode": false,
+    "digital_threshold": 0.15
+  },
+  "swap_sticks": false,
+  "swap_triggers": false,
+  "swap_bumpers": false,
+  "button_remap": {
+    "UP": "UP",
+    "DOWN": "DOWN",
+    "LEFT": "LEFT",
+    "RIGHT": "RIGHT",
+    "START": "START",
+    "BACK": "BACK",
+    "LS": "LS",
+    "RS": "RS",
+    "LB": "LB",
+    "RB": "RB",
+    "GUIDE": "GUIDE",
+    "A": "A",
+    "B": "B",
+    "X": "X",
+    "Y": "Y"
+  },
+  "turbo_buttons": {},
+  "toggle_buttons": [],
+  "rumble_passthrough": true,
+  "rumble_gain": 1.0
+}

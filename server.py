@@ -1,0 +1,163 @@
+"""
+OpenGamepad Local Bridge & Web Server (HTTP + WebSocket).
+Serves the OpenGamepad Web UI and streams live controller telemetry.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+import webbrowser
+
+from aiohttp import web
+
+from engine import OpenGamepadEngine
+
+RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+WEB_DIR = os.path.join(RES_DIR, "web")
+
+
+def create_app(engine: OpenGamepadEngine) -> web.Application:
+    app = web.Application()
+    ws_clients: set[web.WebSocketResponse] = set()
+
+    async def index(_req):
+        return web.FileResponse(os.path.join(WEB_DIR, "index.html"))
+
+    async def api_devices(_req):
+        return web.json_response(engine.scan_devices())
+
+    async def api_profiles(_req):
+        return web.json_response({
+            "active": engine.active_profile_name,
+            "profiles": engine.list_profiles(),
+            "current_config": engine.processor.profile,
+        })
+
+    async def api_select_profile(req):
+        body = await req.json()
+        name = body.get("name", "Default")
+        cfg = engine.select_profile(name)
+        return web.json_response({"active": engine.active_profile_name, "config": cfg})
+
+    async def api_save_profile(req):
+        body = await req.json()
+        save = body.pop("_save", True)
+        cfg = engine.apply_profile(body, save=bool(save))
+        return web.json_response({"active": engine.active_profile_name, "config": cfg})
+
+    async def api_delete_profile(req):
+        name = req.match_info["name"]
+        ok = engine.delete_profile(name)
+        return web.json_response({"deleted": ok, "active": engine.active_profile_name})
+
+    async def api_virtual_toggle(req):
+        body = await req.json()
+        enabled = bool(body.get("enabled", False))
+        res = engine.set_virtual_enabled(enabled)
+        return web.json_response(res)
+
+    async def api_rumble(req):
+        body = await req.json()
+        left = float(body.get("left", 0.5))
+        right = float(body.get("right", 0.5))
+        duration = int(body.get("duration_ms", 400))
+        ok = engine.test_rumble(left, right, duration)
+        return web.json_response({"ok": ok})
+
+    async def api_source(req):
+        body = await req.json()
+        engine.source_mode = str(body.get("source", "auto"))
+        return web.json_response({"source": engine.source_mode})
+
+    async def ws_handler(req):
+        ws = web.WebSocketResponse()
+        await ws.prepare(req)
+        ws_clients.add(ws)
+        try:
+            async for msg in ws:
+                if msg.type == web.WSMsgType.TEXT:
+                    try:
+                        data = json.loads(msg.data)
+                        if data.get("type") == "apply_profile":
+                            engine.apply_profile(data["profile"], save=bool(data.get("save", False)))
+                        elif data.get("type") == "rumble":
+                            engine.test_rumble(
+                                float(data.get("left", 0)),
+                                float(data.get("right", 0)),
+                                int(data.get("duration_ms", 300)),
+                            )
+                    except Exception:
+                        pass
+        finally:
+            ws_clients.discard(ws)
+        return ws
+
+    async def telemetry_broadcaster(app_inst):
+        try:
+            while True:
+                if ws_clients:
+                    payload = json.dumps(engine.latest_telemetry)
+                    dead = []
+                    for ws in list(ws_clients):
+                        try:
+                            await ws.send_str(payload)
+                        except Exception:
+                            dead.append(ws)
+                    for d in dead:
+                        ws_clients.discard(d)
+                await asyncio.sleep(1 / 60.0)
+        except asyncio.CancelledError:
+            pass
+
+    async def on_startup(app_inst):
+        engine.start()
+        app_inst["broadcaster"] = asyncio.create_task(telemetry_broadcaster(app_inst))
+
+    async def on_cleanup(app_inst):
+        task = app_inst.get("broadcaster")
+        if task:
+            task.cancel()
+        engine.stop()
+
+    app.on_startup.append(on_startup)
+    app.on_cleanup.append(on_cleanup)
+
+    app.router.add_get("/", index)
+    app.router.add_get("/ws", ws_handler)
+    app.router.add_get("/api/devices", api_devices)
+    app.router.add_get("/api/profiles", api_profiles)
+    app.router.add_post("/api/profile/select", api_select_profile)
+    app.router.add_post("/api/profile/save", api_save_profile)
+    app.router.add_delete("/api/profile/{name}", api_delete_profile)
+    app.router.add_post("/api/virtual", api_virtual_toggle)
+    app.router.add_post("/api/rumble", api_rumble)
+    app.router.add_post("/api/source", api_source)
+    app.router.add_static("/static", WEB_DIR)
+
+    return app
+
+
+def main():
+    parser = argparse.ArgumentParser(description="OpenGamepad Bridge & Configurator")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+
+    engine = OpenGamepadEngine()
+    app = create_app(engine)
+
+    url = f"http://{args.host}:{args.port}"
+    print(f"OpenGamepad Bridge running at {url}")
+    if not args.no_browser:
+        webbrowser.open(url)
+
+    web.run_app(app, host=args.host, port=args.port, print=None)
+
+
+if __name__ == "__main__":
+    main()

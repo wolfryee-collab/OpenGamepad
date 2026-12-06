@@ -1,0 +1,645 @@
+const XUSB_BITS = {
+  UP: 0x0001, DOWN: 0x0002, LEFT: 0x0004, RIGHT: 0x0008,
+  START: 0x0010, BACK: 0x0020, LS: 0x0040, RS: 0x0080,
+  LB: 0x0100, RB: 0x0200, GUIDE: 0x0400,
+  A: 0x1000, B: 0x2000, X: 0x4000, Y: 0x8000,
+};
+const ALL_BUTTONS = Object.keys(XUSB_BITS);
+
+let ws = null;
+let profile = null;
+let activeStick = "left_stick";
+let lastTelemetry = null;
+
+// Circularity tracking
+const circData = {
+  left: { points: [], maxErrs: [] },
+  right: { points: [], maxErrs: [] },
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showToast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.remove("hidden");
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.add("hidden"), 2600);
+}
+
+// --- Tabs ---
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    $(`tab-${btn.dataset.tab}`).classList.add("active");
+    if (btn.dataset.tab === "sticks") drawCurveEditor();
+  });
+});
+
+// --- API Helpers ---
+async function apiGet(url) {
+  const r = await fetch(url);
+  return r.json();
+}
+async function apiPost(url, body) {
+  const r = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return r.json();
+}
+
+function pushProfileLive(save = false) {
+  if (!profile) return;
+  if (ws && ws.readyState === WebSocket.OPEN && !save) {
+    ws.send(JSON.stringify({ type: "apply_profile", profile, save: false }));
+  } else {
+    apiPost("/api/profile/save", { ...profile, _save: save }).catch(() => {});
+  }
+}
+
+// --- Load Profiles & Devices ---
+async function refreshProfiles() {
+  const data = await apiGet("/api/profiles");
+  profile = data.current_config;
+  const sel = $("profile-select");
+  sel.innerHTML = "";
+  const list = $("profiles-list");
+  list.innerHTML = "";
+
+  data.profiles.forEach((p) => {
+    const opt = document.createElement("option");
+    opt.value = p.name;
+    opt.textContent = p.name;
+    if (p.name === data.active) opt.selected = true;
+    sel.appendChild(opt);
+
+    const row = document.createElement("div");
+    row.className = "profile-item" + (p.name === data.active ? " active" : "");
+    row.innerHTML = `<div><strong>${p.name}</strong><div class="hint">${p.description || ""}</div></div><span>${p.name === data.active ? "Активен" : "Выбрать"}</span>`;
+    row.onclick = () => selectProfile(p.name);
+    list.appendChild(row);
+  });
+
+  syncUIFromProfile();
+}
+
+async function selectProfile(name) {
+  const res = await apiPost("/api/profile/select", { name });
+  profile = res.config;
+  await refreshProfiles();
+  showToast(`Профиль «${name}» активирован`);
+}
+
+$("profile-select").addEventListener("change", (e) => selectProfile(e.target.value));
+$("btn-save-profile").addEventListener("click", async () => {
+  await apiPost("/api/profile/save", { ...profile, _save: true });
+  await refreshProfiles();
+  showToast(`Профиль «${profile.name}» сохранён`);
+});
+
+$("btn-create-profile").addEventListener("click", async () => {
+  const name = $("new-profile-name").value.trim();
+  if (!name) return showToast("Введите название профиля");
+  profile.name = name;
+  profile.description = "Пользовательский профиль";
+  await apiPost("/api/profile/save", { ...profile, _save: true });
+  $("new-profile-name").value = "";
+  await refreshProfiles();
+  showToast(`Профиль «${name}» создан`);
+});
+
+$("btn-delete-profile").addEventListener("click", async () => {
+  if (!profile || profile.name === "Default") return showToast("Профиль Default нельзя удалить");
+  await fetch(`/api/profile/${encodeURIComponent(profile.name)}`, { method: "DELETE" });
+  await refreshProfiles();
+  showToast("Профиль удалён");
+});
+
+$("btn-export-profile").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(profile, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${profile.name}.json`;
+  a.click();
+});
+
+$("import-profile-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    profile = parsed;
+    await apiPost("/api/profile/save", { ...profile, _save: true });
+    await refreshProfiles();
+    showToast(`Импортирован профиль «${profile.name}»`);
+  } catch {
+    showToast("Ошибка чтения JSON профиля");
+  }
+});
+
+// --- Virtual Driver Toggle ---
+let virtualEnabled = false;
+$("btn-virtual-toggle").addEventListener("click", async () => {
+  const res = await apiPost("/api/virtual", { enabled: !virtualEnabled });
+  updateVirtualBtn(res.enabled, res.virtual_slot, res.error);
+});
+
+function updateVirtualBtn(enabled, vslot, err) {
+  virtualEnabled = enabled;
+  const btn = $("btn-virtual-toggle");
+  const lbl = $("virtual-label");
+  if (enabled) {
+    btn.classList.add("active-virtual");
+    lbl.textContent = `Виртуальный драйвер: ВКЛ (Slot ${vslot ?? "?"})`;
+  } else {
+    btn.classList.remove("active-virtual");
+    lbl.textContent = "Виртуальный драйвер: ВЫКЛ";
+  }
+  if (err) showToast("Ошибка ViGEmBus: " + err);
+}
+
+// --- Devices & Rumble ---
+async function refreshDevices() {
+  const d = await apiGet("/api/devices");
+  const box = $("device-info-box");
+  const lines = [];
+  if (d.xinput.length) {
+    d.xinput.forEach((x) => {
+      const cap = x.capabilities || {};
+      const bat = x.battery || {};
+      lines.push(`<b>XInput Slot ${x.slot}</b> · ${cap.subtype || "Gamepad"} (${cap.wireless ? "Беспроводной" : "Проводной"}) · Батарея: ${bat.type}${bat.percent != null ? ` (${bat.percent}%)` : ""}`);
+    });
+  }
+  if (d.hid.length) {
+    d.hid.forEach((h) => {
+      const b = h.battery ? ` · Батарея: ${h.battery.percent}% (${h.battery.type})` : "";
+      lines.push(`<b>HID:</b> ${h.name} [${h.vid}:${h.pid}]${b}`);
+    });
+  }
+  box.innerHTML = lines.length ? lines.join("<br/>") : "Геймпады не обнаружены. Подключите контроллер по USB или Bluetooth.";
+}
+$("btn-scan-devices").addEventListener("click", refreshDevices);
+
+$("rumble-l").addEventListener("input", (e) => ($("rumble-l-val").textContent = e.target.value + "%"));
+$("rumble-r").addEventListener("input", (e) => ($("rumble-r-val").textContent = e.target.value + "%"));
+$("btn-test-rumble").addEventListener("click", () => {
+  apiPost("/api/rumble", {
+    left: $("rumble-l").value / 100,
+    right: $("rumble-r").value / 100,
+    duration_ms: 500,
+  });
+});
+$("btn-stop-rumble").addEventListener("click", () => apiPost("/api/rumble", { left: 0, right: 0, duration_ms: 0 }));
+
+// --- Stick Settings ---
+document.querySelectorAll(".seg").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".seg").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeStick = btn.dataset.stick;
+    syncStickUI();
+    drawCurveEditor();
+  });
+});
+
+function syncStickUI() {
+  if (!profile) return;
+  const s = profile[activeStick];
+  $("st-dz-in").value = Math.round(s.deadzone_inner * 100);
+  $("val-dz-in").textContent = Math.round(s.deadzone_inner * 100) + "%";
+  $("st-dz-out").value = Math.round(s.deadzone_outer * 100);
+  $("val-dz-out").textContent = Math.round(s.deadzone_outer * 100) + "%";
+  $("st-anti-dz").value = Math.round(s.anti_deadzone * 100);
+  $("val-anti-dz").textContent = Math.round(s.anti_deadzone * 100) + "%";
+  $("st-dz-shape").value = s.deadzone_shape;
+  $("st-curve-type").value = s.curve_type;
+  $("st-exp").value = Math.round(s.curve_exponent * 100);
+  $("val-exp").textContent = s.curve_exponent.toFixed(2);
+  $("st-sens-x").value = Math.round(s.sensitivity_x * 100);
+  $("val-sens-x").textContent = s.sensitivity_x.toFixed(2) + "x";
+  $("st-sens-y").value = Math.round(s.sensitivity_y * 100);
+  $("val-sens-y").textContent = s.sensitivity_y.toFixed(2) + "x";
+  $("st-smooth").value = Math.round(s.smoothing * 100);
+  $("val-smooth").textContent = Math.round(s.smoothing * 100) + "%";
+  $("st-inv-x").checked = !!s.invert_x;
+  $("st-inv-y").checked = !!s.invert_y;
+  $("chk-swap-sticks").checked = !!profile.swap_sticks;
+
+  $("custom-points-editor").classList.toggle("hidden", s.curve_type !== "custom");
+  document.querySelectorAll(".cp-slider").forEach((sl) => {
+    const idx = Number(sl.dataset.idx);
+    sl.value = Math.round((s.custom_points?.[idx]?.[1] ?? idx * 0.25) * 100);
+  });
+}
+
+function bindStickInputs() {
+  const bindRange = (id, key, scale, lblId, fmt) => {
+    $(id).addEventListener("input", (e) => {
+      const val = Number(e.target.value) / scale;
+      profile[activeStick][key] = val;
+      $(lblId).textContent = fmt(val);
+      drawCurveEditor();
+      pushProfileLive(false);
+    });
+  };
+  bindRange("st-dz-in", "deadzone_inner", 100, "val-dz-in", (v) => Math.round(v * 100) + "%");
+  bindRange("st-dz-out", "deadzone_outer", 100, "val-dz-out", (v) => Math.round(v * 100) + "%");
+  bindRange("st-anti-dz", "anti_deadzone", 100, "val-anti-dz", (v) => Math.round(v * 100) + "%");
+  bindRange("st-exp", "curve_exponent", 100, "val-exp", (v) => v.toFixed(2));
+  bindRange("st-sens-x", "sensitivity_x", 100, "val-sens-x", (v) => v.toFixed(2) + "x");
+  bindRange("st-sens-y", "sensitivity_y", 100, "val-sens-y", (v) => v.toFixed(2) + "x");
+  bindRange("st-smooth", "smoothing", 100, "val-smooth", (v) => Math.round(v * 100) + "%");
+
+  $("st-dz-shape").addEventListener("change", (e) => { profile[activeStick].deadzone_shape = e.target.value; pushProfileLive(false); });
+  $("st-curve-type").addEventListener("change", (e) => {
+    profile[activeStick].curve_type = e.target.value;
+    $("custom-points-editor").classList.toggle("hidden", e.target.value !== "custom");
+    drawCurveEditor();
+    pushProfileLive(false);
+  });
+  $("st-inv-x").addEventListener("change", (e) => { profile[activeStick].invert_x = e.target.checked; pushProfileLive(false); });
+  $("st-inv-y").addEventListener("change", (e) => { profile[activeStick].invert_y = e.target.checked; pushProfileLive(false); });
+  $("chk-swap-sticks").addEventListener("change", (e) => { profile.swap_sticks = e.target.checked; pushProfileLive(false); });
+
+  document.querySelectorAll(".cp-slider").forEach((sl) => {
+    sl.addEventListener("input", (e) => {
+      const idx = Number(e.target.dataset.idx);
+      profile[activeStick].custom_points[idx][1] = Number(e.target.value) / 100;
+      drawCurveEditor();
+      pushProfileLive(false);
+    });
+  });
+
+  $("btn-reset-stick").addEventListener("click", () => {
+    profile[activeStick] = {
+      deadzone_inner: 0.08, deadzone_outer: 1.0, anti_deadzone: 0.0,
+      deadzone_shape: "radial", curve_type: "linear", curve_exponent: 1.0,
+      custom_points: [[0,0],[0.25,0.25],[0.5,0.5],[0.75,0.75],[1,1]],
+      sensitivity_x: 1.0, sensitivity_y: 1.0, smoothing: 0.0, invert_x: false, invert_y: false,
+    };
+    syncStickUI();
+    drawCurveEditor();
+    pushProfileLive(false);
+  });
+}
+
+function evalCurveJS(t, cfg) {
+  t = Math.max(0, Math.min(1, t));
+  const c = cfg.curve_type;
+  if (c === "linear") return t;
+  if (c === "power") return Math.pow(t, cfg.curve_exponent);
+  if (c === "instant") return Math.pow(t, 0.55);
+  if (c === "precision") return Math.pow(t, 1.85);
+  if (c === "s_curve") {
+    const s = t * t * (3 - 2 * t);
+    return Math.pow(s, cfg.curve_exponent);
+  }
+  if (c === "custom") {
+    const pts = cfg.custom_points || [[0,0],[1,1]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+      if (t <= x1) return y0 + ((t - x0) / Math.max(1e-6, x1 - x0)) * (y1 - y0);
+    }
+    return pts[pts.length - 1][1];
+  }
+  return t;
+}
+
+function drawCurveEditor() {
+  const cv = $("curve-canvas");
+  if (!cv || !profile) return;
+  const ctx = cv.getContext("2d");
+  const w = cv.width, h = cv.height, pad = 28;
+  const gw = w - pad * 2, gh = h - pad * 2;
+  const cfg = profile[activeStick];
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Grid
+  ctx.strokeStyle = "#1e2638";
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const x = pad + (gw * i) / 4;
+    const y = pad + (gh * i) / 4;
+    ctx.beginPath(); ctx.moveTo(x, pad); ctx.lineTo(x, pad + gh); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(pad + gw, y); ctx.stroke();
+  }
+
+  // Deadzone shaded box
+  ctx.fillStyle = "rgba(239, 68, 68, 0.12)";
+  ctx.fillRect(pad, pad, gw * cfg.deadzone_inner, gh);
+
+  // Diagonal reference
+  ctx.strokeStyle = "#334155";
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(pad, pad + gh); ctx.lineTo(pad + gw, pad); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Response curve
+  ctx.strokeStyle = "#00e5ff";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let px = 0; px <= 100; px++) {
+    const xNorm = px / 100;
+    let yNorm = 0;
+    if (xNorm > cfg.deadzone_inner) {
+      const norm = Math.min(1, (xNorm - cfg.deadzone_inner) / Math.max(1e-6, cfg.deadzone_outer - cfg.deadzone_inner));
+      const curved = evalCurveJS(norm, cfg);
+      yNorm = cfg.anti_deadzone + curved * (1 - cfg.anti_deadzone);
+    }
+    const cx = pad + xNorm * gw;
+    const cy = pad + gh - Math.min(1, yNorm) * gh;
+    if (px === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+  }
+  ctx.stroke();
+
+  // Live dot from telemetry
+  if (lastTelemetry && lastTelemetry.connected) {
+    const r = lastTelemetry.raw;
+    const o = lastTelemetry.out;
+    const magIn = activeStick === "left_stick" ? Math.min(1, Math.hypot(r.lx, r.ly)) : Math.min(1, Math.hypot(r.rx, r.ry));
+    const magOut = activeStick === "left_stick" ? Math.min(1, Math.hypot(o.lx, o.ly)) : Math.min(1, Math.hypot(o.rx, o.ry));
+    ctx.fillStyle = "#7c4dff";
+    ctx.beginPath();
+    ctx.arc(pad + magIn * gw, pad + gh - magOut * gh, 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// --- Triggers ---
+function syncTriggerUI() {
+  if (!profile) return;
+  [["lt", "left_trigger"], ["rt", "right_trigger"]].forEach(([p, key]) => {
+    const t = profile[key];
+    $(`${p}-dz-in`).value = Math.round(t.deadzone_inner * 100);
+    $(`${p}-dz-in-val`).textContent = Math.round(t.deadzone_inner * 100) + "%";
+    $(`${p}-dz-out`).value = Math.round(t.deadzone_outer * 100);
+    $(`${p}-dz-out-val`).textContent = Math.round(t.deadzone_outer * 100) + "%";
+    $(`${p}-exp`).value = Math.round(t.curve_exponent * 100);
+    $(`${p}-exp-val`).textContent = t.curve_exponent.toFixed(2);
+    $(`${p}-digital`).checked = !!t.digital_mode;
+  });
+  $("chk-swap-triggers").checked = !!profile.swap_triggers;
+  $("chk-swap-bumpers").checked = !!profile.swap_bumpers;
+}
+
+function bindTriggerInputs() {
+  [["lt", "left_trigger"], ["rt", "right_trigger"]].forEach(([p, key]) => {
+    $(`${p}-dz-in`).addEventListener("input", (e) => {
+      const v = Number(e.target.value) / 100;
+      profile[key].deadzone_inner = v;
+      $(`${p}-dz-in-val`).textContent = Math.round(v * 100) + "%";
+      pushProfileLive(false);
+    });
+    $(`${p}-dz-out`).addEventListener("input", (e) => {
+      const v = Number(e.target.value) / 100;
+      profile[key].deadzone_outer = v;
+      $(`${p}-dz-out-val`).textContent = Math.round(v * 100) + "%";
+      pushProfileLive(false);
+    });
+    $(`${p}-exp`).addEventListener("input", (e) => {
+      const v = Number(e.target.value) / 100;
+      profile[key].curve_exponent = v;
+      $(`${p}-exp-val`).textContent = v.toFixed(2);
+      pushProfileLive(false);
+    });
+    $(`${p}-digital`).addEventListener("change", (e) => {
+      profile[key].digital_mode = e.target.checked;
+      pushProfileLive(false);
+    });
+  });
+  $("chk-swap-triggers").addEventListener("change", (e) => { profile.swap_triggers = e.target.checked; pushProfileLive(false); });
+  $("chk-swap-bumpers").addEventListener("change", (e) => { profile.swap_bumpers = e.target.checked; pushProfileLive(false); });
+}
+
+// --- Button Matrix ---
+function buildButtonMatrix() {
+  if (!profile) return;
+  const wrap = $("button-matrix");
+  wrap.innerHTML = "";
+  ALL_BUTTONS.forEach((btn) => {
+    const card = document.createElement("div");
+    card.className = "btn-card";
+    card.id = `bcard-${btn}`;
+
+    const target = profile.button_remap?.[btn] || btn;
+    const turboHz = profile.turbo_buttons?.[btn] || 0;
+    const isToggle = (profile.toggle_buttons || []).includes(btn);
+
+    const opts = ["NONE", ...ALL_BUTTONS].map((t) => `<option value="${t}" ${t === target ? "selected" : ""}>${t === "NONE" ? "Отключена" : t}</option>`).join("");
+
+    card.innerHTML = `
+      <div class="btn-card-top">
+        <span>Кнопка ${btn}</span>
+        <select class="select-input remap-sel" data-btn="${btn}">${opts}</select>
+      </div>
+      <div class="btn-card-opts">
+        <label><input type="checkbox" class="tgl-chk" data-btn="${btn}" ${isToggle ? "checked" : ""}/> Залипание</label>
+        <label><input type="checkbox" class="trb-chk" data-btn="${btn}" ${turboHz > 0 ? "checked" : ""}/> Турбо (${turboHz || 15} Hz)</label>
+      </div>
+    `;
+    wrap.appendChild(card);
+  });
+
+  wrap.querySelectorAll(".remap-sel").forEach((el) => {
+    el.addEventListener("change", (e) => {
+      profile.button_remap[e.target.dataset.btn] = e.target.value;
+      pushProfileLive(false);
+    });
+  });
+  wrap.querySelectorAll(".tgl-chk").forEach((el) => {
+    el.addEventListener("change", (e) => {
+      const b = e.target.dataset.btn;
+      const s = new Set(profile.toggle_buttons || []);
+      if (e.target.checked) s.add(b); else s.delete(b);
+      profile.toggle_buttons = [...s];
+      pushProfileLive(false);
+    });
+  });
+  wrap.querySelectorAll(".trb-chk").forEach((el) => {
+    el.addEventListener("change", (e) => {
+      const b = e.target.dataset.btn;
+      if (e.target.checked) profile.turbo_buttons[b] = 15;
+      else delete profile.turbo_buttons[b];
+      pushProfileLive(false);
+    });
+  });
+}
+
+$("btn-reset-remap").addEventListener("click", () => {
+  ALL_BUTTONS.forEach((b) => (profile.button_remap[b] = b));
+  profile.turbo_buttons = {};
+  profile.toggle_buttons = [];
+  buildButtonMatrix();
+  pushProfileLive(false);
+});
+
+// --- Driver / Bridge Config ---
+function syncDriverUI() {
+  if (!profile) return;
+  $("cfg-polling").value = String(profile.polling_rate_hz || 250);
+  $("val-polling").textContent = (profile.polling_rate_hz || 250) + " Hz";
+  $("cfg-rumble-pass").checked = profile.rumble_passthrough !== false;
+  const g = Math.round((profile.rumble_gain ?? 1.0) * 100);
+  $("cfg-rumble-gain").value = g;
+  $("val-rumble-gain").textContent = g + "%";
+}
+
+$("cfg-polling").addEventListener("change", (e) => {
+  profile.polling_rate_hz = Number(e.target.value);
+  $("val-polling").textContent = e.target.value + " Hz";
+  pushProfileLive(false);
+});
+$("cfg-source").addEventListener("change", (e) => apiPost("/api/source", { source: e.target.value }));
+$("cfg-rumble-pass").addEventListener("change", (e) => { profile.rumble_passthrough = e.target.checked; pushProfileLive(false); });
+$("cfg-rumble-gain").addEventListener("input", (e) => {
+  profile.rumble_gain = Number(e.target.value) / 100;
+  $("val-rumble-gain").textContent = e.target.value + "%";
+  pushProfileLive(false);
+});
+
+function syncUIFromProfile() {
+  syncStickUI();
+  syncTriggerUI();
+  buildButtonMatrix();
+  syncDriverUI();
+  drawCurveEditor();
+}
+
+// --- Circularity Canvas ---
+function drawCircularity(canvasId, errId, x, y, bucket) {
+  const cv = $(canvasId);
+  if (!cv) return;
+  const ctx = cv.getContext("2d");
+  const cx = cv.width / 2, cy = cv.height / 2, rad = cx - 16;
+
+  const mag = Math.hypot(x, y);
+  if (mag > 0.72) {
+    bucket.points.push([x, y]);
+    if (bucket.points.length > 500) bucket.points.shift();
+    const err = Math.abs(mag - 1.0) * 100;
+    bucket.maxErrs.push(err);
+    if (bucket.maxErrs.length > 300) bucket.maxErrs.shift();
+    const avg = bucket.maxErrs.reduce((a, b) => a + b, 0) / bucket.maxErrs.length;
+    $(errId).textContent = avg.toFixed(1) + "%";
+  }
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = "#252e42";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, 8); ctx.lineTo(cx, cv.height - 8); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(8, cy); ctx.lineTo(cv.width - 8, cy); ctx.stroke();
+
+  if (bucket.points.length > 1) {
+    ctx.strokeStyle = "#00e5ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    bucket.points.forEach(([px, py], i) => {
+      const sx = cx + px * rad;
+      const sy = cy - py * rad;
+      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    });
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = "#7c4dff";
+  ctx.beginPath();
+  ctx.arc(cx + x * rad, cy - y * rad, 5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+$("btn-reset-circ").addEventListener("click", () => {
+  circData.left = { points: [], maxErrs: [] };
+  circData.right = { points: [], maxErrs: [] };
+  $("circ-err-l").textContent = "0.0%";
+  $("circ-err-r").textContent = "0.0%";
+});
+
+// --- Telemetry Update ---
+function renderTelemetry(t) {
+  lastTelemetry = t;
+  if (document.hidden) return;
+
+  const connPill = $("conn-pill");
+  if (t.connected) {
+    connPill.classList.remove("pill-offline");
+    connPill.classList.add("pill-online");
+    $("conn-text").textContent = `Геймпад: Slot ${t.slot}`;
+  } else {
+    connPill.classList.remove("pill-online");
+    connPill.classList.add("pill-offline");
+    $("conn-text").textContent = "Ожидание геймпада...";
+  }
+
+  const bat = t.battery || {};
+  $("battery-text").textContent = bat.percent != null ? `${bat.percent}% (${bat.type})` : (bat.type || "—");
+  $("hz-text").textContent = `${Math.round(t.polling_hz || 0)} Hz · ${(t.jitter_ms || 0).toFixed(2)} ms`;
+  updateVirtualBtn(t.virtual_enabled, t.virtual_slot, null);
+
+  const r = t.raw, o = t.out;
+  // SVG Sticks (Y is inverted in SVG coordinates)
+  $("svg-ls-raw").setAttribute("cx", 180 + r.lx * 38);
+  $("svg-ls-raw").setAttribute("cy", 175 - r.ly * 38);
+  $("svg-ls-out").setAttribute("cx", 180 + o.lx * 38);
+  $("svg-ls-out").setAttribute("cy", 175 - o.ly * 38);
+
+  $("svg-rs-raw").setAttribute("cx", 400 + r.rx * 38);
+  $("svg-rs-raw").setAttribute("cy", 230 - r.ry * 38);
+  $("svg-rs-out").setAttribute("cx", 400 + o.rx * 38);
+  $("svg-rs-out").setAttribute("cy", 230 - o.ry * 38);
+
+  $("svg-lt-fill").setAttribute("width", Math.round(o.lt * 76));
+  $("svg-rt-fill").setAttribute("width", Math.round(o.rt * 76));
+
+  ALL_BUTTONS.forEach((b) => {
+    const pressed = (o.buttons & XUSB_BITS[b]) !== 0;
+    const svgEl = $(`btn-${b}`);
+    if (svgEl) svgEl.classList.toggle("pressed", pressed);
+    const cardEl = $(`bcard-${b}`);
+    if (cardEl) cardEl.classList.toggle("active-press", (r.buttons & XUSB_BITS[b]) !== 0);
+  });
+
+  $("tel-ls").textContent = `${o.lx.toFixed(2)}, ${o.ly.toFixed(2)}`;
+  $("tel-rs").textContent = `${o.rx.toFixed(2)}, ${o.ry.toFixed(2)}`;
+  $("tel-tr").textContent = `${Math.round(o.lt * 100)}% / ${Math.round(o.rt * 100)}%`;
+
+  // Trigger bars
+  $("lt-bar-raw").style.width = `${Math.round(r.lt * 100)}%`;
+  $("lt-bar-out").style.width = `${Math.round(o.lt * 100)}%`;
+  $("lt-live-pct").textContent = `${Math.round(r.lt * 100)}% → ${Math.round(o.lt * 100)}%`;
+
+  $("rt-bar-raw").style.width = `${Math.round(r.rt * 100)}%`;
+  $("rt-bar-out").style.width = `${Math.round(o.rt * 100)}%`;
+  $("rt-live-pct").textContent = `${Math.round(r.rt * 100)}% → ${Math.round(o.rt * 100)}%`;
+
+  drawCircularity("circ-left", "circ-err-l", o.lx, o.ly, circData.left);
+  drawCircularity("circ-right", "circ-err-r", o.rx, o.ry, circData.right);
+
+  if ($("tab-sticks").classList.contains("active")) {
+    drawCurveEditor();
+  }
+}
+
+function connectWS() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onmessage = (ev) => {
+    try {
+      renderTelemetry(JSON.parse(ev.data));
+    } catch {}
+  };
+  ws.onclose = () => setTimeout(connectWS, 1000);
+}
+
+// Init
+bindStickInputs();
+bindTriggerInputs();
+refreshProfiles().then(() => {
+  refreshDevices();
+  connectWS();
+});
