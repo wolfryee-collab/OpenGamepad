@@ -31,7 +31,7 @@
 ## Быстрый старт (из исходников)
 
 ```bash
-git clone https://github.com/<your-username>/OpenGamepad.git
+git clone https://github.com/wolfryee-collab/OpenGamepad.git
 cd OpenGamepad
 pip install -r requirements.txt
 python desktop.py
