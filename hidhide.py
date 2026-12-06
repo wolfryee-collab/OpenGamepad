@@ -180,7 +180,7 @@ def enable_cloaking() -> dict[str, Any]:
             hidden_instances.append(inst)
 
     args.extend(["--inv-off", "--cloak-on"])
-    arg_str = " ".join(f'"{a}"' if " " in a else a for a in args)
+    arg_str = " ".join(f'"{a}"' for a in args)
     cmds = [f'& "{cli}" {arg_str}']
     for inst in hidden_instances:
         cmds.append(f'pnputil /restart-device "{inst}" | Out-Null')
@@ -204,7 +204,7 @@ def disable_cloaking() -> dict[str, Any]:
         if inst:
             args.extend(["--dev-unhide", inst])
 
-    arg_str = " ".join(f'"{a}"' if " " in a else a for a in args)
+    arg_str = " ".join(f'"{a}"' for a in args)
     cmds = [f'& "{cli}" {arg_str}']
     for inst in all_inst:
         if inst:
