@@ -4,16 +4,16 @@ OpenGamepad Auto-Updater: checks GitHub Releases and performs safe self-replacem
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import threading
 import urllib.request
 from typing import Any
 
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 GITHUB_REPO = "wolfryee-collab/OpenGamepad"
 RELEASES_LATEST_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 
@@ -147,24 +147,46 @@ class AppUpdater:
                 self.status = {"state": "restarting", "progress": 100, "message": "Установка и перезапуск..."}
 
             pid = os.getpid()
-            bat_path = os.path.join(tempfile.gettempdir(), f"opengamepad_update_{pid}.bat")
-            bat_code = (
-                "@echo off\n"
-                ":waitloop\n"
-                f"tasklist /FI \"PID eq {pid}\" 2>NUL | find /I \"{pid}\" >NUL\n"
-                "if not errorlevel 1 (\n"
-                "  ping 127.0.0.1 -n 2 >NUL\n"
-                "  goto waitloop\n"
-                ")\n"
-                f"move /Y \"{new_path}\" \"{exe_path}\"\n"
-                f"start \"\" \"{exe_path}\"\n"
-                "del \"%~f0\"\n"
+            ppid = os.getppid()
+            # Escape single quotes for PowerShell single-quoted strings
+            ps_exe = exe_path.replace("'", "''")
+            ps_new = new_path.replace("'", "''")
+            ps_script = (
+                f"foreach ($id in @({pid}, {ppid})) {{\n"
+                "  try { $pr = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($pr) { $pr.WaitForExit(10000) | Out-Null } } catch {}\n"
+                "}\n"
+                "Start-Sleep -Milliseconds 400;\n"
+                "$replaced = $false;\n"
+                "for ($i = 0; $i -lt 30; $i++) {\n"
+                "  try {\n"
+                f"    Move-Item -LiteralPath '{ps_new}' -Destination '{ps_exe}' -Force -ErrorAction Stop;\n"
+                "    $replaced = $true;\n"
+                "    break;\n"
+                "  } catch {\n"
+                "    Start-Sleep -Milliseconds 300;\n"
+                "  }\n"
+                "}\n"
+                "if ($replaced) {\n"
+                f"  Start-Process -FilePath '{ps_exe}';\n"
+                "}\n"
             )
-            with open(bat_path, "w", encoding="utf-8") as f:
-                f.write(bat_code)
-
+            encoded = base64.b64encode(ps_script.encode("utf-16le")).decode("ascii")
             creationflags = 0x08000000 | 0x00000008  # CREATE_NO_WINDOW | DETACHED_PROCESS
-            subprocess.Popen(["cmd.exe", "/c", bat_path], creationflags=creationflags, close_fds=True)
+            subprocess.Popen(
+                [
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-EncodedCommand",
+                    encoded,
+                ],
+                creationflags=creationflags,
+                close_fds=True,
+            )
 
             if self.on_exit_callback:
                 self.on_exit_callback()
