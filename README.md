@@ -30,6 +30,7 @@ Configure analog sticks, interactive response curves, deadzones, Hair-Triggers, 
 
 - Windows 10 / 11 (x64)
 - **[Nefarius ViGEmBus](https://github.com/nefarius/ViGEmBus/releases)** driver (required for virtual controller emulation in games)
+- **[Nefarius HidHide](https://github.com/nefarius/HidHide/releases)** driver *(optional, installable from inside the app)* — hides the physical gamepad from games like GTA IV so only the virtual ViGEmBus controller is registered (prevents double input)
 - Python 3.11+ (if running from source)
 
 ## Download

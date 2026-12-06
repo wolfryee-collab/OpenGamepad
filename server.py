@@ -14,6 +14,7 @@ import webbrowser
 
 from aiohttp import web
 
+import hidhide
 from engine import OpenGamepadEngine
 from updater import AppUpdater, APP_VERSION
 
@@ -98,6 +99,22 @@ def create_app(engine: OpenGamepadEngine, updater: AppUpdater | None = None) -> 
     async def api_update_status(_req):
         return web.json_response({**updater.status, "current_version": APP_VERSION})
 
+    async def api_hidhide_status(_req):
+        loop = asyncio.get_running_loop()
+        return web.json_response(await loop.run_in_executor(None, hidhide.get_status))
+
+    async def api_hidhide_enable(_req):
+        loop = asyncio.get_running_loop()
+        return web.json_response(await loop.run_in_executor(None, hidhide.enable_cloaking))
+
+    async def api_hidhide_disable(_req):
+        loop = asyncio.get_running_loop()
+        return web.json_response(await loop.run_in_executor(None, hidhide.disable_cloaking))
+
+    async def api_hidhide_install(_req):
+        loop = asyncio.get_running_loop()
+        return web.json_response(await loop.run_in_executor(None, hidhide.install_hidhide))
+
     async def ws_handler(req):
         ws = web.WebSocketResponse()
         await ws.prepare(req)
@@ -166,6 +183,10 @@ def create_app(engine: OpenGamepadEngine, updater: AppUpdater | None = None) -> 
     app.router.add_get("/api/update/check", api_update_check)
     app.router.add_post("/api/update/apply", api_update_apply)
     app.router.add_get("/api/update/status", api_update_status)
+    app.router.add_get("/api/hidhide/status", api_hidhide_status)
+    app.router.add_post("/api/hidhide/enable", api_hidhide_enable)
+    app.router.add_post("/api/hidhide/disable", api_hidhide_disable)
+    app.router.add_post("/api/hidhide/install", api_hidhide_install)
     app.router.add_static("/static", WEB_DIR)
 
     return app

@@ -15,7 +15,7 @@
         <img src="/static/icon.png" alt="OpenGamepad" class="brand-logo" />
         <div class="brand-text">
           <div class="brand-title">OpenGamepad</div>
-          <div id="brand-ver" class="brand-ver">Hardware Panel · v1.0.7</div>
+          <div id="brand-ver" class="brand-ver">Hardware Panel · v1.0.8</div>
         </div>
       </div>
 
@@ -488,6 +488,15 @@
               <div class="info-box">
                 <strong data-i18n="auto_info_title">Automatic Operation:</strong><br/>
                 <span data-i18n="auto_info_body">OpenGamepad automatically starts the virtual Xbox 360 controller (ViGEmBus) and binds the active profile to your gamepad. When minimized to tray, all settings keep running in games.</span>
+              </div>
+              <div class="info-box" style="border-color: rgba(124,77,255,0.35); background: rgba(124,77,255,0.06);">
+                <strong data-i18n="hh_title">Anti-Double Input (HidHide):</strong><br/>
+                <span id="hh-status-text" class="hint" data-i18n="hh_checking">Checking HidHide...</span>
+                <div class="btn-row" style="margin-top: 8px;">
+                  <button id="btn-hh-install" class="btn btn-primary btn-sm hidden" data-i18n="hh_install">Download &amp; Install HidHide</button>
+                  <button id="btn-hh-enable" class="btn btn-primary btn-sm hidden" data-i18n="hh_enable">Hide Physical Gamepad</button>
+                  <button id="btn-hh-disable" class="btn btn-secondary btn-sm hidden" data-i18n="hh_disable">Unhide All</button>
+                </div>
               </div>
               <div class="btn-row">
                 <button id="btn-check-updates" class="btn btn-secondary" data-i18n="btn_check_upd">Check for updates</button>

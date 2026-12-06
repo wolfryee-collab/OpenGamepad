@@ -941,6 +941,56 @@ function initCurveCanvasInteraction() {
   });
 }
 
+// --- HidHide Anti-Double Input ---
+async function refreshHidHide() {
+  try {
+    const st = await apiGet("/api/hidhide/status");
+    const txt = $("hh-status-text");
+    const bInst = $("btn-hh-install");
+    const bEn = $("btn-hh-enable");
+    const bDis = $("btn-hh-disable");
+    if (!st.installed) {
+      txt.textContent = t("hh_not_installed");
+      bInst.classList.remove("hidden");
+      bEn.classList.add("hidden");
+      bDis.classList.add("hidden");
+    } else if (st.cloaking) {
+      txt.textContent = t("hh_installed_on");
+      bInst.classList.add("hidden");
+      bEn.classList.add("hidden");
+      bDis.classList.remove("hidden");
+    } else {
+      txt.textContent = t("hh_installed_off");
+      bInst.classList.add("hidden");
+      bEn.classList.remove("hidden");
+      bDis.classList.add("hidden");
+    }
+  } catch {}
+}
+
+$("btn-hh-install").addEventListener("click", async () => {
+  const btn = $("btn-hh-install");
+  btn.disabled = true;
+  $("hh-status-text").textContent = t("hh_installing");
+  const res = await apiPost("/api/hidhide/install", {});
+  btn.disabled = false;
+  if (res.ok) showToast(t("hh_installed_toast"));
+  else showToast(res.error || "HidHide install error");
+  refreshHidHide();
+});
+
+$("btn-hh-enable").addEventListener("click", async () => {
+  const res = await apiPost("/api/hidhide/enable", {});
+  if (!res.ok) showToast(res.error || "HidHide error");
+  await refreshHidHide();
+});
+
+$("btn-hh-disable").addEventListener("click", async () => {
+  const res = await apiPost("/api/hidhide/disable", {});
+  if (!res.ok) showToast(res.error || "HidHide error");
+  await refreshHidHide();
+});
+
 // --- Language Switcher ---
 $("cfg-language").addEventListener("change", async (e) => {
   const lang = e.target.value;
@@ -948,6 +998,7 @@ $("cfg-language").addEventListener("change", async (e) => {
   await apiPost("/api/settings", { language: lang });
   await refreshProfiles();
   await refreshDevices();
+  await refreshHidHide();
   updateVirtualBtn(virtualEnabled, lastTelemetry?.virtual_slot, null);
 });
 
@@ -962,6 +1013,7 @@ apiGet("/api/settings").then((s) => {
 }).catch(() => applyLanguage("en")).finally(() => {
   refreshProfiles().then(() => {
     refreshDevices();
+    refreshHidHide();
     connectWS();
     setTimeout(() => checkForUpdates(false), 1800);
   });
