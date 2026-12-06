@@ -8,97 +8,139 @@
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top Bar -->
-    <header class="topbar">
-      <div class="brand">
+  <div class="layout">
+    <!-- Left Sidebar (OpenMouse-style) -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
         <img src="/static/icon.png" alt="OpenGamepad" class="brand-logo" />
-        <div>
-          <h1>OpenGamepad</h1>
-          <span class="subtitle">Open-Source Gamepad Driver &amp; Tester</span>
+        <div class="brand-text">
+          <div class="brand-title">OpenGamepad</div>
+          <div class="brand-ver">Hardware Panel · v1.0.1</div>
         </div>
       </div>
 
-      <div class="status-pills">
-        <div id="conn-pill" class="pill pill-offline pill-conn">
-          <span class="dot"></span>
-          <span id="conn-text">Поиск геймпада...</span>
+      <!-- Device Summary Card -->
+      <div class="device-card">
+        <div class="device-card-top">
+          <div id="conn-pill" class="status-badge offline">
+            <span class="dot"></span>
+            <span id="conn-text">Поиск геймпада...</span>
+          </div>
         </div>
-
-        <div id="battery-pill" class="pill pill-bat">
-          <span class="bat-icon">🔋</span>
-          <span id="battery-text">—</span>
-        </div>
-
-        <div class="pill pill-hz">
-          <span id="hz-text">0 Hz · 0.00 ms</span>
+        <div class="device-metrics">
+          <div class="metric">
+            <span class="metric-lbl">Заряд</span>
+            <span id="battery-text" class="metric-val">—</span>
+          </div>
+          <div class="metric">
+            <span class="metric-lbl">Опрос</span>
+            <span id="hz-text" class="metric-val">0 Hz · 0.00 ms</span>
+          </div>
         </div>
       </div>
 
-      <div class="topbar-actions">
-        <select id="profile-select" class="select-input" title="Активный профиль"></select>
-        <button id="btn-save-profile" class="btn btn-secondary" title="Сохранить профиль">💾 Сохранить</button>
-        <button id="btn-virtual-toggle" class="btn btn-primary">
+      <!-- Navigation -->
+      <nav class="nav-menu">
+        <button class="tab active" data-tab="tester">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="6"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01" stroke-linecap="round"/></svg>
+          <span>Обзор и тестер</span>
+        </button>
+        <button class="tab" data-tab="sticks">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Стики и кривые</span>
+        </button>
+        <button class="tab" data-tab="triggers">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke-linejoin="round"/></svg>
+          <span>Триггеры и бамперы</span>
+        </button>
+        <button class="tab" data-tab="buttons">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Кнопки и ремап</span>
+        </button>
+        <button class="tab" data-tab="profiles">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          <span>Профили и драйвер</span>
+        </button>
+      </nav>
+
+      <!-- Sidebar Footer: Profile + Virtual Driver -->
+      <div class="sidebar-footer">
+        <div class="footer-block">
+          <label class="footer-lbl">Активный профиль</label>
+          <div class="profile-row">
+            <select id="profile-select" class="select-input full"></select>
+            <button id="btn-save-profile" class="btn btn-icon" title="Сохранить профиль">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <button id="btn-virtual-toggle" class="driver-btn">
           <span id="virtual-dot" class="vdot"></span>
-          <span id="virtual-label">Виртуальный драйвер: ВЫКЛ</span>
+          <span id="virtual-label">Драйвер ViGEmBus: ВЫКЛ</span>
         </button>
       </div>
-    </header>
+    </aside>
 
-    <!-- Navigation -->
-    <nav class="tabs">
-      <button class="tab active" data-tab="tester">🎮 Тестер и Заряд</button>
-      <button class="tab" data-tab="sticks">🕹️ Стики и кривые</button>
-      <button class="tab" data-tab="triggers">⚡ Триггеры и бамперы</button>
-      <button class="tab" data-tab="buttons">🎛️ Кнопки, турбо и ремап</button>
-      <button class="tab" data-tab="profiles">⚙️ Профили и драйвер</button>
-    </nav>
-
-    <!-- Main Content -->
-    <main class="content">
+    <!-- Main Workspace -->
+    <main class="workspace">
       <!-- TAB 1: TESTER & BATTERY -->
       <section id="tab-tester" class="tab-panel active">
+        <div class="page-head">
+          <div>
+            <h2>Обзор и тестер геймпада</h2>
+            <p class="page-sub">Телеметрия ввода, точность стиков, вибрация и состояние батареи в реальном времени</p>
+          </div>
+        </div>
+
         <div class="grid-2">
           <div class="card">
             <div class="card-header">
-              <h2>Визуализатор геймпада (Live)</h2>
+              <h3>Интерактивная схема</h3>
               <span class="legend">
-                <span class="dot-raw"></span> Сырой ввод
-                <span class="dot-out"></span> После обработки
+                <span><i class="dot-raw"></i> Сырой</span>
+                <span><i class="dot-out"></i> Выход</span>
               </span>
             </div>
             <div class="svg-wrap">
               <svg id="gamepad-svg" viewBox="0 0 640 380" class="gamepad-svg">
+                <defs>
+                  <linearGradient id="gpBodyGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#191e2a"/>
+                    <stop offset="100%" stop-color="#11151e"/>
+                  </linearGradient>
+                </defs>
                 <!-- Body -->
-                <path d="M165,90 C120,90 85,130 70,210 C55,290 85,345 125,345 C155,345 178,300 205,275 L435,275 C462,300 485,345 515,345 C555,345 585,290 570,210 C555,130 520,90 475,90 Z" fill="#171b26" stroke="#2c3347" stroke-width="3"/>
+                <path d="M165,90 C120,90 85,130 70,210 C55,290 85,345 125,345 C155,345 178,300 205,275 L435,275 C462,300 485,345 515,345 C555,345 585,290 570,210 C555,130 520,90 475,90 Z" fill="url(#gpBodyGrad)" stroke="#2b3346" stroke-width="2.5"/>
                 <!-- Triggers -->
                 <g id="svg-lt">
-                  <rect x="120" y="34" width="76" height="26" rx="6" fill="#121620" stroke="#2c3347" stroke-width="2"/>
-                  <rect id="svg-lt-fill" x="120" y="34" width="0" height="26" rx="6" fill="#00e5ff"/>
-                  <text x="158" y="51" text-anchor="middle" fill="#cbd5e1" font-size="12" font-weight="700">LT</text>
+                  <rect x="120" y="34" width="76" height="24" rx="6" fill="#0d1017" stroke="#2b3346" stroke-width="2"/>
+                  <rect id="svg-lt-fill" x="120" y="34" width="0" height="24" rx="6" fill="#00e5ff"/>
+                  <text x="158" y="50" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="700">LT</text>
                 </g>
                 <g id="svg-rt">
-                  <rect x="444" y="34" width="76" height="26" rx="6" fill="#121620" stroke="#2c3347" stroke-width="2"/>
-                  <rect id="svg-rt-fill" x="444" y="34" width="0" height="26" rx="6" fill="#7c4dff"/>
-                  <text x="482" y="51" text-anchor="middle" fill="#cbd5e1" font-size="12" font-weight="700">RT</text>
+                  <rect x="444" y="34" width="76" height="24" rx="6" fill="#0d1017" stroke="#2b3346" stroke-width="2"/>
+                  <rect id="svg-rt-fill" x="444" y="34" width="0" height="24" rx="6" fill="#7c4dff"/>
+                  <text x="482" y="50" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="700">RT</text>
                 </g>
                 <!-- Bumpers -->
-                <rect id="btn-LB" x="115" y="68" width="88" height="20" rx="8" class="gp-btn"/>
+                <rect id="btn-LB" x="115" y="68" width="88" height="20" rx="7" class="gp-btn"/>
                 <text x="159" y="82" text-anchor="middle" class="gp-lbl">LB</text>
-                <rect id="btn-RB" x="437" y="68" width="88" height="20" rx="8" class="gp-btn"/>
+                <rect id="btn-RB" x="437" y="68" width="88" height="20" rx="7" class="gp-btn"/>
                 <text x="481" y="82" text-anchor="middle" class="gp-lbl">RB</text>
 
                 <!-- Left Stick -->
-                <circle cx="180" cy="175" r="46" fill="#0e1118" stroke="#2c3347" stroke-width="2"/>
-                <circle cx="180" cy="175" r="46" fill="none" stroke="#1e293b" stroke-dasharray="4 4"/>
-                <circle id="svg-ls-raw" cx="180" cy="175" r="7" fill="#64748b" opacity="0.7"/>
-                <circle id="svg-ls-out" cx="180" cy="175" r="10" fill="#00e5ff"/>
+                <circle cx="180" cy="175" r="46" fill="#0b0d13" stroke="#2b3346" stroke-width="2"/>
+                <circle cx="180" cy="175" r="46" fill="none" stroke="#1d2433" stroke-dasharray="4 4"/>
+                <circle id="svg-ls-raw" cx="180" cy="175" r="6" fill="#64748b" opacity="0.65"/>
+                <circle id="svg-ls-out" cx="180" cy="175" r="9.5" fill="#00e5ff"/>
                 <circle id="btn-LS" cx="180" cy="175" r="16" fill="transparent" stroke="transparent" stroke-width="2" class="gp-btn-ring"/>
 
                 <!-- Right Stick -->
-                <circle cx="400" cy="230" r="46" fill="#0e1118" stroke="#2c3347" stroke-width="2"/>
-                <circle id="svg-rs-raw" cx="400" cy="230" r="7" fill="#64748b" opacity="0.7"/>
-                <circle id="svg-rs-out" cx="400" cy="230" r="10" fill="#7c4dff"/>
+                <circle cx="400" cy="230" r="46" fill="#0b0d13" stroke="#2b3346" stroke-width="2"/>
+                <circle cx="400" cy="230" r="46" fill="none" stroke="#1d2433" stroke-dasharray="4 4"/>
+                <circle id="svg-rs-raw" cx="400" cy="230" r="6" fill="#64748b" opacity="0.65"/>
+                <circle id="svg-rs-out" cx="400" cy="230" r="9.5" fill="#7c4dff"/>
                 <circle id="btn-RS" cx="400" cy="230" r="16" fill="transparent" stroke="transparent" stroke-width="2" class="gp-btn-ring"/>
 
                 <!-- D-Pad -->
@@ -106,15 +148,15 @@
                 <rect id="btn-DOWN" x="228" y="246" width="24" height="24" rx="4" class="gp-btn"/>
                 <rect id="btn-LEFT" x="204" y="222" width="24" height="24" rx="4" class="gp-btn"/>
                 <rect id="btn-RIGHT" x="252" y="222" width="24" height="24" rx="4" class="gp-btn"/>
-                <rect x="228" y="222" width="24" height="24" fill="#1e2433"/>
+                <rect x="228" y="222" width="24" height="24" fill="#171c27"/>
 
                 <!-- Center Buttons -->
                 <rect id="btn-BACK" x="268" y="155" width="28" height="16" rx="8" class="gp-btn"/>
-                <text x="282" y="167" text-anchor="middle" class="gp-lbl-sm">VIEW</text>
+                <text x="282" y="166" text-anchor="middle" class="gp-lbl-sm">VIEW</text>
                 <circle id="btn-GUIDE" cx="320" cy="145" r="15" class="gp-btn"/>
                 <text x="320" y="149" text-anchor="middle" class="gp-lbl-sm">X</text>
                 <rect id="btn-START" x="344" y="155" width="28" height="16" rx="8" class="gp-btn"/>
-                <text x="358" y="167" text-anchor="middle" class="gp-lbl-sm">MENU</text>
+                <text x="358" y="166" text-anchor="middle" class="gp-lbl-sm">MENU</text>
 
                 <!-- Face Buttons -->
                 <circle id="btn-Y" cx="465" cy="135" r="16" class="gp-btn"/>
@@ -128,49 +170,47 @@
               </svg>
             </div>
             <div class="telemetry-strip">
-              <div>L-Stick: <code id="tel-ls">0.00, 0.00</code></div>
-              <div>R-Stick: <code id="tel-rs">0.00, 0.00</code></div>
+              <div>LS: <code id="tel-ls">0.00, 0.00</code></div>
+              <div>RS: <code id="tel-rs">0.00, 0.00</code></div>
               <div>LT / RT: <code id="tel-tr">0% / 0%</code></div>
             </div>
           </div>
 
           <div class="stack">
-            <!-- Circularity Test -->
             <div class="card">
               <div class="card-header">
-                <h2>Тест точности и круговости стиков</h2>
+                <h3>Тест круговости стиков</h3>
                 <button id="btn-reset-circ" class="btn btn-sm btn-secondary">Сбросить</button>
               </div>
               <div class="circ-grid">
                 <div class="circ-box">
-                  <canvas id="circ-left" width="170" height="170"></canvas>
-                  <div class="circ-stat">Левый стик · Ошибка: <strong id="circ-err-l">0.0%</strong></div>
+                  <canvas id="circ-left" width="164" height="164"></canvas>
+                  <div class="circ-stat">Левый стик · Ошибка <strong id="circ-err-l">0.0%</strong></div>
                 </div>
                 <div class="circ-box">
-                  <canvas id="circ-right" width="170" height="170"></canvas>
-                  <div class="circ-stat">Правый стик · Ошибка: <strong id="circ-err-r">0.0%</strong></div>
+                  <canvas id="circ-right" width="164" height="164"></canvas>
+                  <div class="circ-stat">Правый стик · Ошибка <strong id="circ-err-r">0.0%</strong></div>
                 </div>
               </div>
             </div>
 
-            <!-- Battery & Rumble -->
             <div class="card">
               <div class="card-header">
-                <h2>Батарея, устройства и вибрация</h2>
+                <h3>Устройства и вибрация</h3>
                 <button id="btn-scan-devices" class="btn btn-sm btn-secondary">Обновить</button>
               </div>
               <div id="device-info-box" class="device-info">Поиск подключённых контроллеров...</div>
               <div class="rumble-controls">
                 <div class="slider-row">
-                  <label>Левый мотор (тяжёлый): <span id="rumble-l-val">70%</span></label>
+                  <label>Левый мотор (тяжёлый): <strong id="rumble-l-val">70%</strong></label>
                   <input type="range" id="rumble-l" min="0" max="100" value="70" />
                 </div>
                 <div class="slider-row">
-                  <label>Правый мотор (лёгкий): <span id="rumble-r-val">70%</span></label>
+                  <label>Правый мотор (лёгкий): <strong id="rumble-r-val">70%</strong></label>
                   <input type="range" id="rumble-r" min="0" max="100" value="70" />
                 </div>
                 <div class="btn-row">
-                  <button id="btn-test-rumble" class="btn btn-primary btn-sm">📳 Тест вибрации</button>
+                  <button id="btn-test-rumble" class="btn btn-primary btn-sm">Запустить тест вибрации</button>
                   <button id="btn-stop-rumble" class="btn btn-secondary btn-sm">Стоп</button>
                 </div>
               </div>
@@ -181,25 +221,31 @@
 
       <!-- TAB 2: STICKS & CURVES -->
       <section id="tab-sticks" class="tab-panel">
-        <div class="subbar">
-          <div class="seg-group">
-            <button class="seg active" data-stick="left_stick">Левый стик (LS)</button>
-            <button class="seg" data-stick="right_stick">Правый стик (RS)</button>
+        <div class="page-head">
+          <div>
+            <h2>Стики и кривые отклика</h2>
+            <p class="page-sub">Настройте мёртвые зоны, чувствительность и геометрию кривой для каждого стика</p>
           </div>
-          <label class="checkbox-pill">
-            <input type="checkbox" id="chk-swap-sticks" /> Поменять стики местами
-          </label>
+          <div class="head-controls">
+            <div class="seg-group">
+              <button class="seg active" data-stick="left_stick">Левый стик (LS)</button>
+              <button class="seg" data-stick="right_stick">Правый стик (RS)</button>
+            </div>
+            <label class="checkbox-pill">
+              <input type="checkbox" id="chk-swap-sticks" /> Поменять стики
+            </label>
+          </div>
         </div>
 
         <div class="grid-2">
           <div class="card">
             <div class="card-header">
-              <h2>Кривая отклика стика</h2>
-              <span class="hint">Точка показывает текущий ввод в реальном времени</span>
+              <h3>График кривой отклика</h3>
+              <span class="hint">Фиолетовая точка — живой ввод</span>
             </div>
             <canvas id="curve-canvas" width="420" height="420" class="curve-canvas"></canvas>
             <div id="custom-points-editor" class="custom-points hidden">
-              <div class="hint">Контрольные точки кривой (Y для X = 0%, 25%, 50%, 75%, 100%):</div>
+              <div class="hint">Контрольные точки кривой (Y для 25%, 50%, 75%):</div>
               <div class="points-row">
                 <label>25% <input type="range" class="cp-slider" data-idx="1" min="0" max="100" value="25" /></label>
                 <label>50% <input type="range" class="cp-slider" data-idx="2" min="0" max="100" value="50" /></label>
@@ -210,8 +256,8 @@
 
           <div class="card">
             <div class="card-header">
-              <h2>Параметры стика</h2>
-              <button id="btn-reset-stick" class="btn btn-sm btn-secondary">Сброс стика</button>
+              <h3>Параметры стика</h3>
+              <button id="btn-reset-stick" class="btn btn-sm btn-secondary">Сброс</button>
             </div>
             <div class="form-stack">
               <div class="slider-row">
@@ -276,15 +322,21 @@
 
       <!-- TAB 3: TRIGGERS & BUMPERS -->
       <section id="tab-triggers" class="tab-panel">
-        <div class="subbar">
-          <label class="checkbox-pill"><input type="checkbox" id="chk-swap-triggers" /> Поменять LT и RT местами</label>
-          <label class="checkbox-pill"><input type="checkbox" id="chk-swap-bumpers" /> Поменять LB и RB местами</label>
+        <div class="page-head">
+          <div>
+            <h2>Триггеры и бамперы</h2>
+            <p class="page-sub">Настройка хода курков, режима Hair-Trigger и быстрого обмена LT/RT и LB/RB</p>
+          </div>
+          <div class="head-controls">
+            <label class="checkbox-pill"><input type="checkbox" id="chk-swap-triggers" /> Поменять LT ↔ RT</label>
+            <label class="checkbox-pill"><input type="checkbox" id="chk-swap-bumpers" /> Поменять LB ↔ RB</label>
+          </div>
         </div>
+
         <div class="grid-2">
-          <!-- Left Trigger -->
           <div class="card" data-trig="left_trigger">
             <div class="card-header">
-              <h2>Левый триггер (LT)</h2>
+              <h3>Левый триггер (LT)</h3>
               <span id="lt-live-pct" class="badge">0% → 0%</span>
             </div>
             <div class="trig-meter">
@@ -310,10 +362,9 @@
             </div>
           </div>
 
-          <!-- Right Trigger -->
           <div class="card" data-trig="right_trigger">
             <div class="card-header">
-              <h2>Правый триггер (RT)</h2>
+              <h3>Правый триггер (RT)</h3>
               <span id="rt-live-pct" class="badge">0% → 0%</span>
             </div>
             <div class="trig-meter">
@@ -343,34 +394,44 @@
 
       <!-- TAB 4: BUTTONS, TURBO & REMAP -->
       <section id="tab-buttons" class="tab-panel">
-        <div class="card">
-          <div class="card-header">
-            <h2>Переназначение кнопок, Турбо (Rapid-Fire) и Залипание</h2>
-            <button id="btn-reset-remap" class="btn btn-sm btn-secondary">Сбросить все кнопки</button>
+        <div class="page-head">
+          <div>
+            <h2>Кнопки, турбо и ремап</h2>
+            <p class="page-sub">Переназначение кнопок, режим быстрого огня (Turbo) и фиксация нажатия</p>
           </div>
+          <button id="btn-reset-remap" class="btn btn-sm btn-secondary">Сбросить все кнопки</button>
+        </div>
+        <div class="card">
           <div id="button-matrix" class="button-matrix"></div>
         </div>
       </section>
 
       <!-- TAB 5: PROFILES & DRIVER -->
       <section id="tab-profiles" class="tab-panel">
+        <div class="page-head">
+          <div>
+            <h2>Профили и драйвер ViGEmBus</h2>
+            <p class="page-sub">Управление профилями, частотой опроса и параметрами виртуального контроллера</p>
+          </div>
+        </div>
+
         <div class="grid-2">
           <div class="card">
             <div class="card-header">
-              <h2>Управление профилями</h2>
+              <h3>Профили</h3>
             </div>
             <div class="form-stack">
               <div class="row-2">
                 <input type="text" id="new-profile-name" class="text-input" placeholder="Название нового профиля..." />
-                <button id="btn-create-profile" class="btn btn-primary">➕ Создать / Сохранить как</button>
+                <button id="btn-create-profile" class="btn btn-primary">Создать профиль</button>
               </div>
               <div class="btn-row">
-                <button id="btn-export-profile" class="btn btn-secondary">📤 Экспорт JSON</button>
+                <button id="btn-export-profile" class="btn btn-secondary">Экспорт JSON</button>
                 <label class="btn btn-secondary">
-                  📥 Импорт JSON
+                  Импорт JSON
                   <input type="file" id="import-profile-file" accept=".json" hidden />
                 </label>
-                <button id="btn-delete-profile" class="btn btn-danger">🗑️ Удалить текущий</button>
+                <button id="btn-delete-profile" class="btn btn-danger">Удалить текущий</button>
               </div>
               <div id="profiles-list" class="profiles-list"></div>
             </div>
@@ -378,7 +439,7 @@
 
           <div class="card">
             <div class="card-header">
-              <h2>Настройки моста и драйвера ViGEmBus</h2>
+              <h3>Настройки моста и драйвера</h3>
             </div>
             <div class="form-stack">
               <div class="slider-row">
@@ -393,7 +454,7 @@
               <div class="slider-row">
                 <label>Источник ввода (XInput Slot):</label>
                 <select id="cfg-source" class="select-input full">
-                  <option value="auto">Автоматически (первый свободный физический слот)</option>
+                  <option value="auto">Автоматически (первый физический слот)</option>
                   <option value="xinput:0">XInput Slot 0</option>
                   <option value="xinput:1">XInput Slot 1</option>
                   <option value="xinput:2">XInput Slot 2</option>
@@ -401,15 +462,15 @@
                 </select>
               </div>
               <label class="checkbox-pill">
-                <input type="checkbox" id="cfg-rumble-pass" checked /> Передавать вибрацию из игр на физический геймпад
+                <input type="checkbox" id="cfg-rumble-pass" checked /> Передавать вибрацию из игр на геймпад
               </label>
               <div class="slider-row">
                 <label>Сила вибрации (Gain): <strong id="val-rumble-gain">100%</strong></label>
                 <input type="range" id="cfg-rumble-gain" min="0" max="100" value="100" />
               </div>
               <div class="info-box">
-                <strong>Как работает замена драйвера:</strong><br/>
-                При включении кнопки <b>«Виртуальный драйвер»</b> OpenGamepad создаёт виртуальный контроллер Xbox 360 через драйвер <b>Nefarius ViGEmBus</b> и транслирует в него обработанные стики, триггеры, мёртвые зоны и кнопки в реальном времени.
+                <strong>Автоматическая работа:</strong><br/>
+                OpenGamepad автоматически запускает виртуальный контроллер <b>Xbox 360 (ViGEmBus)</b> и привязывает активный профиль к вашему геймпаду. При сворачивании в трей все настройки продолжают работать в играх.
               </div>
             </div>
           </div>

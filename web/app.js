@@ -154,10 +154,10 @@ function updateVirtualBtn(enabled, vslot, err) {
   const lbl = $("virtual-label");
   if (enabled) {
     btn.classList.add("active-virtual");
-    lbl.textContent = `Виртуальный драйвер: ВКЛ (Slot ${vslot ?? "?"})`;
+    lbl.textContent = `Драйвер ViGEmBus: ВКЛ (Slot ${vslot ?? "?"})`;
   } else {
     btn.classList.remove("active-virtual");
-    lbl.textContent = "Виртуальный драйвер: ВЫКЛ";
+    lbl.textContent = "Драйвер ViGEmBus: ВЫКЛ";
   }
   if (err) showToast("Ошибка ViGEmBus: " + err);
 }
@@ -357,9 +357,9 @@ function drawCurveEditor() {
   ctx.beginPath(); ctx.moveTo(pad, pad + gh); ctx.lineTo(pad + gw, pad); ctx.stroke();
   ctx.setLineDash([]);
 
-  // Response curve
+  // Response curve with subtle area fill
   ctx.strokeStyle = "#00e5ff";
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2.8;
   ctx.beginPath();
   for (let px = 0; px <= 100; px++) {
     const xNorm = px / 100;
@@ -374,6 +374,14 @@ function drawCurveEditor() {
     if (px === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
   }
   ctx.stroke();
+
+  // Axis labels
+  ctx.fillStyle = "#64748b";
+  ctx.font = "11px Segoe UI, sans-serif";
+  ctx.fillText("0%", pad, pad + gh + 16);
+  ctx.fillText("50%", pad + gw * 0.5 - 10, pad + gh + 16);
+  ctx.fillText("100%", pad + gw - 26, pad + gh + 16);
+  ctx.fillText("100%", 2, pad + 10);
 
   // Live dot from telemetry
   if (lastTelemetry && lastTelemetry.connected) {
@@ -585,12 +593,12 @@ function renderTelemetry(t) {
 
   const connPill = $("conn-pill");
   if (t.connected) {
-    connPill.classList.remove("pill-offline");
-    connPill.classList.add("pill-online");
+    connPill.classList.remove("offline");
+    connPill.classList.add("online");
     $("conn-text").textContent = `Геймпад: Slot ${t.slot}`;
   } else {
-    connPill.classList.remove("pill-online");
-    connPill.classList.add("pill-offline");
+    connPill.classList.remove("online");
+    connPill.classList.add("offline");
     $("conn-text").textContent = "Ожидание геймпада...";
   }
 
