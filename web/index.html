@@ -15,7 +15,7 @@
         <img src="/static/icon.png" alt="OpenGamepad" class="brand-logo" />
         <div class="brand-text">
           <div class="brand-title">OpenGamepad</div>
-          <div id="brand-ver" class="brand-ver">Hardware Panel · v1.0.3</div>
+          <div id="brand-ver" class="brand-ver">Hardware Panel · v1.0.4</div>
         </div>
       </div>
 
@@ -256,11 +256,14 @@
           <div class="card">
             <div class="card-header">
               <h3>График кривой отклика</h3>
-              <span class="hint">Фиолетовая точка — живой ввод</span>
+              <span class="hint">Тяните точки или кривую · ПКМ — удалить точку</span>
             </div>
             <canvas id="curve-canvas" width="420" height="420" class="curve-canvas"></canvas>
             <div id="custom-points-editor" class="custom-points hidden">
-              <div class="hint">Контрольные точки кривой (Y для 25%, 50%, 75%):</div>
+              <div class="btn-row" style="justify-content: space-between; margin-bottom: 6px;">
+                <span class="hint">Точки фиксации (<span id="cp-count">5</span>):</span>
+                <button id="btn-reset-points" class="btn btn-sm btn-secondary">Выровнять точки</button>
+              </div>
               <div class="points-row">
                 <label>25% <input type="range" class="cp-slider" data-idx="1" min="0" max="100" value="25" /></label>
                 <label>50% <input type="range" class="cp-slider" data-idx="2" min="0" max="100" value="50" /></label>

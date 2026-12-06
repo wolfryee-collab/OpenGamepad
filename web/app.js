@@ -10,6 +10,8 @@ let ws = null;
 let profile = null;
 let activeStick = "left_stick";
 let lastTelemetry = null;
+let curveDragIdx = -1;
+let curveHoverIdx = -1;
 
 // Circularity tracking
 const circData = {
@@ -230,10 +232,44 @@ function syncStickUI() {
   $("chk-swap-sticks").checked = !!profile.swap_sticks;
 
   $("custom-points-editor").classList.toggle("hidden", s.curve_type !== "custom");
+  if ($("cp-count")) $("cp-count").textContent = (s.custom_points || []).length;
   document.querySelectorAll(".cp-slider").forEach((sl) => {
     const idx = Number(sl.dataset.idx);
     sl.value = Math.round((s.custom_points?.[idx]?.[1] ?? idx * 0.25) * 100);
   });
+}
+
+function syncSlidersFromCustomPoints(s) {
+  const pts = (s.custom_points || []).slice().sort((a, b) => a[0] - b[0]);
+  s.custom_points = pts;
+  if ($("cp-count")) $("cp-count").textContent = pts.length;
+
+  // Estimate best-fit exponent gamma in log-space for interior points
+  let num = 0, den = 0;
+  pts.forEach(([x, y]) => {
+    if (x > 0.03 && x < 0.97 && y > 0.02 && y < 0.99) {
+      const lx = Math.log(x);
+      const ly = Math.log(y);
+      num += lx * ly;
+      den += lx * lx;
+    }
+  });
+  if (den > 1e-6) {
+    const gamma = Math.max(0.25, Math.min(3.5, num / den));
+    s.curve_exponent = Number(gamma.toFixed(2));
+    $("st-exp").value = Math.round(s.curve_exponent * 100);
+    $("val-exp").textContent = s.curve_exponent.toFixed(2);
+  }
+
+  document.querySelectorAll(".cp-slider").forEach((sl) => {
+    const idx = Number(sl.dataset.idx);
+    if (pts[idx]) sl.value = Math.round(pts[idx][1] * 100);
+  });
+}
+
+function sampleCurveToCustomPoints(s) {
+  const xs = [0, 0.25, 0.5, 0.75, 1];
+  s.custom_points = xs.map((x) => [x, Number(evalCurveJS(x, s).toFixed(3))]);
 }
 
 function bindStickInputs() {
@@ -254,7 +290,12 @@ function bindStickInputs() {
     const s = profile[activeStick];
     s.curve_exponent = val;
     $("val-exp").textContent = val.toFixed(2);
-    if (s.curve_type !== "s_curve" && s.curve_type !== "power" && s.curve_type !== "custom") {
+    if (s.curve_type === "custom") {
+      s.custom_points = (s.custom_points || [[0,0],[0.25,0.25],[0.5,0.5],[0.75,0.75],[1,1]]).map(
+        ([x], i, arr) => i === 0 ? [0, 0] : (i === arr.length - 1 ? [1, 1] : [x, Number(Math.pow(x, val).toFixed(3))])
+      );
+      syncStickUI();
+    } else if (s.curve_type !== "s_curve" && s.curve_type !== "power") {
       s.curve_type = "power";
       $("st-curve-type").value = "power";
     }
@@ -269,13 +310,14 @@ function bindStickInputs() {
   $("st-curve-type").addEventListener("change", (e) => {
     const ctype = e.target.value;
     const s = profile[activeStick];
+    if (ctype === "custom" && s.curve_type !== "custom") {
+      sampleCurveToCustomPoints(s);
+    }
     s.curve_type = ctype;
     if (ctype === "linear") s.curve_exponent = 1.0;
     else if (ctype === "instant") s.curve_exponent = 0.55;
     else if (ctype === "precision") s.curve_exponent = 1.85;
-    $("st-exp").value = Math.round(s.curve_exponent * 100);
-    $("val-exp").textContent = s.curve_exponent.toFixed(2);
-    $("custom-points-editor").classList.toggle("hidden", ctype !== "custom");
+    syncStickUI();
     drawCurveEditor();
     pushProfileLive(false);
   });
@@ -286,11 +328,26 @@ function bindStickInputs() {
   document.querySelectorAll(".cp-slider").forEach((sl) => {
     sl.addEventListener("input", (e) => {
       const idx = Number(e.target.dataset.idx);
-      profile[activeStick].custom_points[idx][1] = Number(e.target.value) / 100;
+      const s = profile[activeStick];
+      if (s.custom_points[idx]) {
+        s.custom_points[idx][1] = Number(e.target.value) / 100;
+        syncSlidersFromCustomPoints(s);
+        drawCurveEditor();
+        pushProfileLive(false);
+      }
+    });
+  });
+
+  if ($("btn-reset-points")) {
+    $("btn-reset-points").addEventListener("click", () => {
+      const s = profile[activeStick];
+      s.custom_points = [[0,0],[0.25,0.25],[0.5,0.5],[0.75,0.75],[1,1]];
+      syncSlidersFromCustomPoints(s);
+      syncStickUI();
       drawCurveEditor();
       pushProfileLive(false);
     });
-  });
+  }
 
   $("btn-reset-stick").addEventListener("click", () => {
     profile[activeStick] = {
@@ -382,6 +439,31 @@ function drawCurveEditor() {
   ctx.fillText("50%", pad + gw * 0.5 - 10, pad + gh + 16);
   ctx.fillText("100%", pad + gw - 26, pad + gh + 16);
   ctx.fillText("100%", 2, pad + 10);
+
+  // Interactive fixation points (mapped into deadzone..outer & anti_dz..1)
+  const pts = cfg.curve_type === "custom" ? (cfg.custom_points || []) : [];
+  pts.forEach(([px, py], idx) => {
+    const xPos = cfg.deadzone_inner + px * Math.max(1e-6, cfg.deadzone_outer - cfg.deadzone_inner);
+    const yPos = cfg.anti_deadzone + py * (1 - cfg.anti_deadzone);
+    const sx = pad + xPos * gw;
+    const sy = pad + gh - Math.min(1, yPos) * gh;
+    const isActive = idx === curveDragIdx || idx === curveHoverIdx;
+
+    ctx.beginPath();
+    ctx.arc(sx, sy, isActive ? 7.5 : 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = isActive ? "#ffffff" : "#0b0d13";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = isActive ? "#00e5ff" : "#38bdf8";
+    ctx.stroke();
+
+    if (isActive && idx > 0 && idx < pts.length - 1) {
+      const lbl = `${Math.round(px * 100)}%, ${Math.round(py * 100)}%`;
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "11px Consolas, monospace";
+      ctx.fillText(lbl, Math.min(w - 72, sx + 10), Math.max(pad + 12, sy - 10));
+    }
+  });
 
   // Live dot from telemetry
   if (lastTelemetry && lastTelemetry.connected) {
@@ -725,9 +807,141 @@ $("btn-update-now").addEventListener("click", async () => {
   }, 350);
 });
 
+// --- Interactive Curve Canvas ---
+function initCurveCanvasInteraction() {
+  const cv = $("curve-canvas");
+  if (!cv) return;
+  const pad = 28;
+
+  function toCanvasCoords(ev) {
+    const rect = cv.getBoundingClientRect();
+    const scaleX = cv.width / rect.width;
+    const scaleY = cv.height / rect.height;
+    return {
+      cx: (ev.clientX - rect.left) * scaleX,
+      cy: (ev.clientY - rect.top) * scaleY,
+    };
+  }
+
+  function toCurveNorm(cx, cy, cfg) {
+    const gw = cv.width - pad * 2;
+    const gh = cv.height - pad * 2;
+    const xRaw = Math.max(0, Math.min(1, (cx - pad) / gw));
+    const yRaw = Math.max(0, Math.min(1, (pad + gh - cy) / gh));
+    const spanX = Math.max(1e-6, cfg.deadzone_outer - cfg.deadzone_inner);
+    const spanY = Math.max(1e-6, 1 - cfg.anti_deadzone);
+    return {
+      px: Math.max(0, Math.min(1, (xRaw - cfg.deadzone_inner) / spanX)),
+      py: Math.max(0, Math.min(1, (yRaw - cfg.anti_deadzone) / spanY)),
+    };
+  }
+
+  function findPointIndex(cx, cy, cfg) {
+    const pts = cfg.curve_type === "custom" ? (cfg.custom_points || []) : [];
+    const gw = cv.width - pad * 2;
+    const gh = cv.height - pad * 2;
+    let bestIdx = -1, bestDist = 14;
+    pts.forEach(([px, py], i) => {
+      const xPos = cfg.deadzone_inner + px * Math.max(1e-6, cfg.deadzone_outer - cfg.deadzone_inner);
+      const yPos = cfg.anti_deadzone + py * (1 - cfg.anti_deadzone);
+      const sx = pad + xPos * gw;
+      const sy = pad + gh - Math.min(1, yPos) * gh;
+      const d = Math.hypot(cx - sx, cy - sy);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    });
+    return bestIdx;
+  }
+
+  cv.addEventListener("mousedown", (ev) => {
+    if (!profile || ev.button !== 0) return;
+    const s = profile[activeStick];
+    if (s.curve_type !== "custom") {
+      sampleCurveToCustomPoints(s);
+      s.curve_type = "custom";
+      $("st-curve-type").value = "custom";
+      $("custom-points-editor").classList.remove("hidden");
+    }
+    const { cx, cy } = toCanvasCoords(ev);
+    let idx = findPointIndex(cx, cy, s);
+    if (idx === -1) {
+      const { px, py } = toCurveNorm(cx, cy, s);
+      if (px > 0.03 && px < 0.97) {
+        s.custom_points.push([Number(px.toFixed(3)), Number(py.toFixed(3))]);
+        s.custom_points.sort((a, b) => a[0] - b[0]);
+        idx = s.custom_points.findIndex((p) => Math.abs(p[0] - Number(px.toFixed(3))) < 1e-4);
+        syncSlidersFromCustomPoints(s);
+        drawCurveEditor();
+        pushProfileLive(false);
+      }
+    }
+    curveDragIdx = idx;
+    cv.style.cursor = curveDragIdx !== -1 ? "grabbing" : "crosshair";
+  });
+
+  window.addEventListener("mousemove", (ev) => {
+    if (!profile || !$("tab-sticks").classList.contains("active")) return;
+    const s = profile[activeStick];
+    const { cx, cy } = toCanvasCoords(ev);
+
+    if (curveDragIdx !== -1) {
+      const pts = s.custom_points;
+      const { px, py } = toCurveNorm(cx, cy, s);
+      if (curveDragIdx === 0) {
+        pts[0][1] = Number(py.toFixed(3));
+      } else if (curveDragIdx === pts.length - 1) {
+        pts[curveDragIdx][1] = Number(py.toFixed(3));
+      } else {
+        const minX = pts[curveDragIdx - 1][0] + 0.03;
+        const maxX = pts[curveDragIdx + 1][0] - 0.03;
+        pts[curveDragIdx][0] = Number(Math.max(minX, Math.min(maxX, px)).toFixed(3));
+        pts[curveDragIdx][1] = Number(py.toFixed(3));
+      }
+      syncSlidersFromCustomPoints(s);
+      drawCurveEditor();
+      pushProfileLive(false);
+      return;
+    }
+
+    const hover = findPointIndex(cx, cy, s);
+    if (hover !== curveHoverIdx) {
+      curveHoverIdx = hover;
+      cv.style.cursor = hover !== -1 ? "grab" : "crosshair";
+      drawCurveEditor();
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
+    if (curveDragIdx !== -1) {
+      curveDragIdx = -1;
+      cv.style.cursor = curveHoverIdx !== -1 ? "grab" : "crosshair";
+      drawCurveEditor();
+    }
+  });
+
+  cv.addEventListener("contextmenu", (ev) => {
+    ev.preventDefault();
+    if (!profile) return;
+    const s = profile[activeStick];
+    if (s.curve_type !== "custom") return;
+    const { cx, cy } = toCanvasCoords(ev);
+    const idx = findPointIndex(cx, cy, s);
+    if (idx > 0 && idx < s.custom_points.length - 1 && s.custom_points.length > 3) {
+      s.custom_points.splice(idx, 1);
+      curveHoverIdx = -1;
+      syncSlidersFromCustomPoints(s);
+      drawCurveEditor();
+      pushProfileLive(false);
+    }
+  });
+}
+
 // Init
 bindStickInputs();
 bindTriggerInputs();
+initCurveCanvasInteraction();
 refreshProfiles().then(() => {
   refreshDevices();
   connectWS();
