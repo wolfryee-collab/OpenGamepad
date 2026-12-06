@@ -249,15 +249,33 @@ function bindStickInputs() {
   bindRange("st-dz-in", "deadzone_inner", 100, "val-dz-in", (v) => Math.round(v * 100) + "%");
   bindRange("st-dz-out", "deadzone_outer", 100, "val-dz-out", (v) => Math.round(v * 100) + "%");
   bindRange("st-anti-dz", "anti_deadzone", 100, "val-anti-dz", (v) => Math.round(v * 100) + "%");
-  bindRange("st-exp", "curve_exponent", 100, "val-exp", (v) => v.toFixed(2));
+  $("st-exp").addEventListener("input", (e) => {
+    const val = Number(e.target.value) / 100;
+    const s = profile[activeStick];
+    s.curve_exponent = val;
+    $("val-exp").textContent = val.toFixed(2);
+    if (s.curve_type !== "s_curve" && s.curve_type !== "power" && s.curve_type !== "custom") {
+      s.curve_type = "power";
+      $("st-curve-type").value = "power";
+    }
+    drawCurveEditor();
+    pushProfileLive(false);
+  });
   bindRange("st-sens-x", "sensitivity_x", 100, "val-sens-x", (v) => v.toFixed(2) + "x");
   bindRange("st-sens-y", "sensitivity_y", 100, "val-sens-y", (v) => v.toFixed(2) + "x");
   bindRange("st-smooth", "smoothing", 100, "val-smooth", (v) => Math.round(v * 100) + "%");
 
   $("st-dz-shape").addEventListener("change", (e) => { profile[activeStick].deadzone_shape = e.target.value; pushProfileLive(false); });
   $("st-curve-type").addEventListener("change", (e) => {
-    profile[activeStick].curve_type = e.target.value;
-    $("custom-points-editor").classList.toggle("hidden", e.target.value !== "custom");
+    const ctype = e.target.value;
+    const s = profile[activeStick];
+    s.curve_type = ctype;
+    if (ctype === "linear") s.curve_exponent = 1.0;
+    else if (ctype === "instant") s.curve_exponent = 0.55;
+    else if (ctype === "precision") s.curve_exponent = 1.85;
+    $("st-exp").value = Math.round(s.curve_exponent * 100);
+    $("val-exp").textContent = s.curve_exponent.toFixed(2);
+    $("custom-points-editor").classList.toggle("hidden", ctype !== "custom");
     drawCurveEditor();
     pushProfileLive(false);
   });
