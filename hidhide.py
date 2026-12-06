@@ -158,7 +158,7 @@ def disable_cloaking() -> dict[str, Any]:
 
 
 def install_hidhide() -> dict[str, Any]:
-    """Download the official Nefarius HidHide MSI from GitHub and launch the installer."""
+    """Download the official Nefarius HidHide installer (.exe or .msi) from GitHub and launch it."""
     try:
         req = urllib.request.Request(
             HIDHIDE_RELEASES_API,
@@ -167,26 +167,36 @@ def install_hidhide() -> dict[str, Any]:
         with urllib.request.urlopen(req, timeout=15) as resp:
             rel = json.loads(resp.read().decode("utf-8"))
 
-        msi_url = None
+        dl_url = None
+        asset_name = ""
         for asset in rel.get("assets", []):
-            name = asset.get("name", "").lower()
-            if name.endswith(".msi") and ("x64" in name or "setup" in name or "hidhide" in name):
-                msi_url = asset.get("browser_download_url")
+            name = asset.get("name", "")
+            low = name.lower()
+            if (low.endswith(".exe") or low.endswith(".msi")) and ("x64" in low or "hidhide" in low):
+                dl_url = asset.get("browser_download_url")
+                asset_name = name
                 break
-        if not msi_url:
+        if not dl_url:
             for asset in rel.get("assets", []):
-                if asset.get("name", "").lower().endswith(".msi"):
-                    msi_url = asset.get("browser_download_url")
+                name = asset.get("name", "")
+                low = name.lower()
+                if low.endswith(".exe") or low.endswith(".msi"):
+                    dl_url = asset.get("browser_download_url")
+                    asset_name = name
                     break
-        if not msi_url:
+        if not dl_url:
             return {"ok": False, "error": "HidHide installer asset not found"}
 
-        msi_path = os.path.join(tempfile.gettempdir(), "HidHide_Setup.msi")
-        dl_req = urllib.request.Request(msi_url, headers={"User-Agent": "OpenGamepad"})
-        with urllib.request.urlopen(dl_req, timeout=90) as resp, open(msi_path, "wb") as f:
+        ext = ".msi" if asset_name.lower().endswith(".msi") else ".exe"
+        inst_path = os.path.join(tempfile.gettempdir(), f"HidHide_Setup{ext}")
+        dl_req = urllib.request.Request(dl_url, headers={"User-Agent": "OpenGamepad"})
+        with urllib.request.urlopen(dl_req, timeout=90) as resp, open(inst_path, "wb") as f:
             f.write(resp.read())
 
-        subprocess.Popen(["msiexec", "/i", msi_path])
-        return {"ok": True, "msi_path": msi_path}
+        if ext == ".msi":
+            subprocess.Popen(["msiexec", "/i", inst_path])
+        else:
+            ctypes.windll.shell32.ShellExecuteW(None, "runas", inst_path, None, None, 1)
+        return {"ok": True, "installer_path": inst_path}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
