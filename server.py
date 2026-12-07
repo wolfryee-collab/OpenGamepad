@@ -105,11 +105,11 @@ def create_app(engine: OpenGamepadEngine, updater: AppUpdater | None = None) -> 
 
     async def api_hidhide_enable(_req):
         loop = asyncio.get_running_loop()
-        return web.json_response(await loop.run_in_executor(None, hidhide.enable_cloaking))
+        return web.json_response(await loop.run_in_executor(None, hidhide.enable_cloaking, engine))
 
     async def api_hidhide_disable(_req):
         loop = asyncio.get_running_loop()
-        return web.json_response(await loop.run_in_executor(None, hidhide.disable_cloaking))
+        return web.json_response(await loop.run_in_executor(None, hidhide.disable_cloaking, engine))
 
     async def api_hidhide_install(_req):
         loop = asyncio.get_running_loop()
