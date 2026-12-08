@@ -9,7 +9,9 @@ import ctypes
 import os
 import socket
 import sys
+import tempfile
 import threading
+import urllib.request
 
 import pystray
 import webview
@@ -21,6 +23,9 @@ from server import create_app
 from updater import AppUpdater
 
 RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+PORT_FILE = os.path.join(tempfile.gettempdir(), "opengamepad_active.port")
+MUTEX_NAME = "Local\\OpenGamepad_SingleInstance_Mutex"
+ERROR_ALREADY_EXISTS = 183
 
 MB_YESNOCANCEL = 0x00000003
 MB_ICONQUESTION = 0x00000020
@@ -61,8 +66,33 @@ def _ask_close_or_tray(lang: str = "en") -> int:
     )
 
 
+def _wake_existing_instance():
+    try:
+        if os.path.exists(PORT_FILE):
+            with open(PORT_FILE, "r", encoding="utf-8") as f:
+                port = int(f.read().strip())
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/window/show", data=b"{}", method="POST")
+            urllib.request.urlopen(req, timeout=2)
+    except Exception:
+        pass
+
+
 def main():
+    # Single-instance guard via Windows Named Mutex
+    mutex = ctypes.windll.kernel32.CreateMutexW(None, False, MUTEX_NAME)
+    if ctypes.windll.kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
+        _wake_existing_instance()
+        if mutex:
+            ctypes.windll.kernel32.CloseHandle(mutex)
+        return
+
     port = _find_free_port(18765)
+    try:
+        with open(PORT_FILE, "w", encoding="utf-8") as f:
+            f.write(str(port))
+    except Exception:
+        pass
+
     engine = OpenGamepadEngine()
     ready = threading.Event()
     state = {"force_exit": False, "tray": None, "window": None}
@@ -76,12 +106,21 @@ def main():
                 pass
         engine.stop()
 
+    def _show_window(_icon=None, _item=None):
+        w = state.get("window")
+        if w is not None:
+            w.show()
+            try:
+                w.restore()
+            except Exception:
+                pass
+
     updater = AppUpdater(on_exit_callback=_clean_shutdown)
 
     def _run_server():
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
-        app = create_app(engine, updater=updater)
+        app = create_app(engine, updater=updater, on_show_window=_show_window)
         runner = web.AppRunner(app)
 
         async def _start():
@@ -110,13 +149,6 @@ def main():
         background_color="#0b0e14",
     )
     state["window"] = window
-
-    def _show_window(_icon=None, _item=None):
-        window.show()
-        try:
-            window.restore()
-        except Exception:
-            pass
 
     def _toggle_virtual(_icon=None, _item=None):
         engine.set_virtual_enabled(not engine.virtual_enabled)
@@ -188,6 +220,8 @@ def main():
     except Exception:
         pass
     engine.stop()
+    if mutex:
+        ctypes.windll.kernel32.CloseHandle(mutex)
 
 
 if __name__ == "__main__":

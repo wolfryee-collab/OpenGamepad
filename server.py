@@ -22,7 +22,7 @@ RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 WEB_DIR = os.path.join(RES_DIR, "web")
 
 
-def create_app(engine: OpenGamepadEngine, updater: AppUpdater | None = None) -> web.Application:
+def create_app(engine: OpenGamepadEngine, updater: AppUpdater | None = None, on_show_window=None) -> web.Application:
     app = web.Application()
     updater = updater or AppUpdater(on_exit_callback=engine.stop)
     ws_clients: set[web.WebSocketResponse] = set()
@@ -115,6 +115,11 @@ def create_app(engine: OpenGamepadEngine, updater: AppUpdater | None = None) -> 
         loop = asyncio.get_running_loop()
         return web.json_response(await loop.run_in_executor(None, hidhide.install_hidhide))
 
+    async def api_window_show(_req):
+        if on_show_window:
+            on_show_window()
+        return web.json_response({"ok": True})
+
     async def ws_handler(req):
         ws = web.WebSocketResponse()
         await ws.prepare(req)
@@ -187,6 +192,7 @@ def create_app(engine: OpenGamepadEngine, updater: AppUpdater | None = None) -> 
     app.router.add_post("/api/hidhide/enable", api_hidhide_enable)
     app.router.add_post("/api/hidhide/disable", api_hidhide_disable)
     app.router.add_post("/api/hidhide/install", api_hidhide_install)
+    app.router.add_post("/api/window/show", api_window_show)
     app.router.add_static("/static", WEB_DIR)
 
     return app
