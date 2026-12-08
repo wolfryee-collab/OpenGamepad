@@ -264,7 +264,7 @@ $usbPatterns = @({usb_patterns})
 @() | & $cli '--app-reg' $exe
 
 $matchedInst = @()
-foreach ($d in (Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object {{ $_.Class -eq 'XnaComposite' -or $_.Class -eq 'HIDClass' }})) {{
+foreach ($d in (Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object {{ $_.Class -eq 'XnaComposite' -or $_.Class -eq 'HIDClass' -or $_.Class -eq 'Mouse' -or $_.Class -eq 'Keyboard' }})) {{
     foreach ($pat in $patterns) {{
         if ($d.InstanceId -like $pat) {{
             $matchedInst += $d.InstanceId
@@ -303,7 +303,7 @@ try {{
 }}
 
 Start-Sleep -Milliseconds 1200
-foreach ($d in (Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object {{ $_.Class -eq 'XnaComposite' -or $_.Class -eq 'HIDClass' }})) {{
+foreach ($d in (Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object {{ $_.Class -eq 'XnaComposite' -or $_.Class -eq 'HIDClass' -or $_.Class -eq 'Mouse' -or $_.Class -eq 'Keyboard' }})) {{
     foreach ($pat in $patterns) {{
         if ($d.InstanceId -like $pat) {{
             @() | & $cli '--dev-hide' $d.InstanceId
@@ -338,6 +338,46 @@ foreach ($d in (Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where
     if rc != 0:
         return {"ok": False, "error": msg}
     return {"ok": True, "status": get_status()}
+
+
+def sync_on_reconnect():
+    """Silently hide any newly-created PnP instances of already-hidden VID:PIDs when running elevated."""
+    if not _is_admin():
+        return
+    cli = find_hidhide_cli()
+    if not cli:
+        return
+    st = get_status()
+    if not st.get("cloaking"):
+        return
+    hidden = set(st.get("hidden_instances", []))
+    vid_pids = _discover_physical_vid_pids()
+    if not vid_pids:
+        return
+    patterns = ", ".join(f"'*VID_{v:04X}&PID_{p:04X}*'" for v, p, _ in vid_pids)
+    ps = (
+        f"$patterns = @({patterns}); "
+        "Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | "
+        "Where-Object { $_.Class -eq 'XnaComposite' -or $_.Class -eq 'HIDClass' -or $_.Class -eq 'Mouse' -or $_.Class -eq 'Keyboard' } | "
+        "ForEach-Object { foreach ($pat in $patterns) { if ($_.InstanceId -like $pat) { $_.InstanceId; break } } }"
+    )
+    try:
+        p = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-Command", ps],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            creationflags=0x08000000,
+        )
+        new_insts = [x.strip() for x in p.stdout.splitlines() if x.strip() and x.strip() not in hidden]
+        if new_insts:
+            args = ["--app-reg", os.path.abspath(sys.executable)]
+            for inst in new_insts:
+                args.extend(["--dev-hide", inst])
+            _run_cli_Fast(args)
+    except Exception:
+        pass
 
 
 def disable_cloaking(_engine=None) -> dict[str, Any]:

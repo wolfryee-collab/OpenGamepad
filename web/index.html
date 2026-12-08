@@ -15,7 +15,7 @@
         <img src="/static/icon.png" alt="OpenGamepad" class="brand-logo" />
         <div class="brand-text">
           <div class="brand-title">OpenGamepad</div>
-          <div id="brand-ver" class="brand-ver">Hardware Panel · v1.0.15</div>
+          <div id="brand-ver" class="brand-ver">Hardware Panel · v1.1.0</div>
         </div>
       </div>
 
@@ -471,11 +471,14 @@
               <div class="slider-row">
                 <label data-i18n="input_src">Input Source (XInput Slot):</label>
                 <select id="cfg-source" class="select-input full">
-                  <option value="auto" data-i18n="src_auto">Auto (first physical slot)</option>
+                  <option value="auto" data-i18n="src_auto">Auto (XInput + DirectInput / Generic)</option>
                   <option value="xinput:0">XInput Slot 0</option>
                   <option value="xinput:1">XInput Slot 1</option>
                   <option value="xinput:2">XInput Slot 2</option>
                   <option value="xinput:3">XInput Slot 3</option>
+                  <option value="dinput:0">DirectInput / Generic #0</option>
+                  <option value="dinput:1">DirectInput / Generic #1</option>
+                  <option value="dinput:2">DirectInput / Generic #2</option>
                 </select>
               </div>
               <label class="checkbox-pill">

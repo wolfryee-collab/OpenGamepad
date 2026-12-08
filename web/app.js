@@ -182,6 +182,11 @@ async function refreshDevices() {
       lines.push(`<b>HID:</b> ${h.name} [${h.vid}:${h.pid}]${b}`);
     });
   }
+  if (d.dinput && d.dinput.length) {
+    d.dinput.filter((di) => !di.is_xinput_like).forEach((di) => {
+      lines.push(`<b>DirectInput #${di.index}:</b> ${di.name} (${di.buttons} btns, ${di.axes} axes)`);
+    });
+  }
   box.innerHTML = lines.length ? lines.join("<br/>") : t("no_dev");
 }
 $("btn-scan-devices").addEventListener("click", refreshDevices);
@@ -524,26 +529,52 @@ function bindTriggerInputs() {
   $("chk-swap-bumpers").addEventListener("change", (e) => { profile.swap_bumpers = e.target.checked; pushProfileLive(false); });
 }
 
-// --- Button Matrix ---
+// --- Button Matrix & Press-to-Bind ---
+let listeningTargetBtn = null;
+let listeningWaitRelease = false;
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && listeningTargetBtn) {
+    listeningTargetBtn = null;
+    buildButtonMatrix();
+  }
+});
+
+function getBoundLabelForVirtual(vbtn) {
+  const diMap = profile.dinput_remap || {};
+  const diMatches = Object.entries(diMap).filter(([, v]) => v === vbtn).map(([k]) => `DI #${k}`);
+  const xMatches = Object.entries(profile.button_remap || {}).filter(([, v]) => v === vbtn).map(([k]) => k);
+  const all = [...xMatches, ...diMatches];
+  return all.length ? all.join(", ") : t("btn_disabled");
+}
+
 function buildButtonMatrix() {
   if (!profile) return;
   const wrap = $("button-matrix");
   wrap.innerHTML = "";
   ALL_BUTTONS.forEach((btn) => {
     const card = document.createElement("div");
-    card.className = "btn-card";
+    const isListening = listeningTargetBtn === btn;
+    card.className = "btn-card" + (isListening ? " listening" : "");
     card.id = `bcard-${btn}`;
 
     const target = profile.button_remap?.[btn] || btn;
     const turboHz = profile.turbo_buttons?.[btn] || 0;
     const isToggle = (profile.toggle_buttons || []).includes(btn);
+    const boundLbl = getBoundLabelForVirtual(btn);
 
     const opts = ["NONE", ...ALL_BUTTONS].map((tgt) => `<option value="${tgt}" ${tgt === target ? "selected" : ""}>${tgt === "NONE" ? t("btn_disabled") : tgt}</option>`).join("");
 
     card.innerHTML = `
       <div class="btn-card-top">
         <span>${t("btn_lbl")} ${btn}</span>
-        <select class="select-input remap-sel" data-btn="${btn}">${opts}</select>
+        <span class="bind-pill">${boundLbl}</span>
+      </div>
+      <div class="btn-bind-row">
+        <button class="btn btn-sm ${isListening ? "btn-primary" : "btn-secondary"} btn-bind" data-btn="${btn}">
+          ${isListening ? t("btn_listening") : t("btn_press_bind")}
+        </button>
+        <select class="select-input remap-sel" data-btn="${btn}" title="Target">${opts}</select>
       </div>
       <div class="btn-card-opts">
         <label><input type="checkbox" class="tgl-chk" data-btn="${btn}" ${isToggle ? "checked" : ""}/> ${t("btn_toggle")}</label>
@@ -553,9 +584,19 @@ function buildButtonMatrix() {
     wrap.appendChild(card);
   });
 
+  wrap.querySelectorAll(".btn-bind").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      const b = e.currentTarget.dataset.btn;
+      listeningTargetBtn = listeningTargetBtn === b ? null : b;
+      listeningWaitRelease = true;
+      buildButtonMatrix();
+    });
+  });
+
   wrap.querySelectorAll(".remap-sel").forEach((el) => {
     el.addEventListener("change", (e) => {
       profile.button_remap[e.target.dataset.btn] = e.target.value;
+      buildButtonMatrix();
       pushProfileLive(false);
     });
   });
@@ -579,7 +620,9 @@ function buildButtonMatrix() {
 }
 
 $("btn-reset-remap").addEventListener("click", () => {
+  listeningTargetBtn = null;
   ALL_BUTTONS.forEach((b) => (profile.button_remap[b] = b));
+  profile.dinput_remap = {};
   profile.turbo_buttons = {};
   profile.toggle_buttons = [];
   buildButtonMatrix();
@@ -690,6 +733,31 @@ function renderTelemetry(tel) {
   updateVirtualBtn(tel.virtual_enabled, tel.virtual_slot, null);
 
   const r = tel.raw, o = tel.out;
+
+  // Press-to-Bind capture
+  if (listeningTargetBtn && tel.connected) {
+    const diBtns = r.dinput_buttons || [];
+    const anyPressed = r.buttons !== 0 || diBtns.length > 0;
+    if (listeningWaitRelease) {
+      if (!anyPressed) listeningWaitRelease = false;
+    } else if (anyPressed) {
+      const targetV = listeningTargetBtn;
+      if (tel.input_type === "dinput" && diBtns.length > 0) {
+        profile.dinput_remap = profile.dinput_remap || {};
+        profile.dinput_remap[String(diBtns[0])] = targetV;
+        showToast(`${t("btn_bound_toast")}: DI #${diBtns[0]} → ${targetV}`);
+      } else {
+        const phys = ALL_BUTTONS.find((b) => (r.buttons & XUSB_BITS[b]) !== 0);
+        if (phys) {
+          profile.button_remap[phys] = targetV;
+          showToast(`${t("btn_bound_toast")}: ${phys} → ${targetV}`);
+        }
+      }
+      listeningTargetBtn = null;
+      buildButtonMatrix();
+      pushProfileLive(false);
+    }
+  }
   // SVG Sticks (Y is inverted in SVG coordinates)
   $("svg-ls-raw").setAttribute("cx", 180 + r.lx * 38);
   $("svg-ls-raw").setAttribute("cy", 175 - r.ly * 38);

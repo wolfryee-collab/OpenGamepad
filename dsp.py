@@ -54,6 +54,7 @@ def default_profile(name: str = "Default") -> dict[str, Any]:
         "swap_triggers": False,
         "swap_bumpers": False,
         "button_remap": {b: b for b in ALL_BUTTONS},
+        "dinput_remap": {},      # e.g. {"0": "A", "1": "B"} for DirectInput/no-name controllers
         "turbo_buttons": {},     # e.g. {"A": 15} (Hz)
         "toggle_buttons": [],    # e.g. ["LS"]
         "rumble_passthrough": True,
@@ -209,35 +210,51 @@ class GamepadProcessor:
 
         # Button remapping, bumper swap, toggle, turbo
         raw_btns = raw_state["buttons"]
+        raw_di = raw_state.get("raw_dinput_buttons")
+        di_remap = p.get("dinput_remap", {})
         remap = p.get("button_remap", {})
         turbo = p.get("turbo_buttons", {})
         toggles = set(p.get("toggle_buttons", []))
 
         out_btns = 0
-        for src_name, src_mask in XUSB_BUTTON_MAP.items():
-            pressed = bool(raw_btns & src_mask)
-            was_pressed = bool(self._prev_buttons & src_mask)
-
-            effective_pressed = pressed
-            if src_name in toggles:
-                if pressed and not was_pressed:
-                    self._toggle_state[src_name] = not self._toggle_state.get(src_name, False)
-                effective_pressed = self._toggle_state.get(src_name, False)
-
-            if effective_pressed and src_name in turbo:
-                hz = max(1.0, min(50.0, float(turbo[src_name])))
-                phase = (now * hz) % 1.0
-                effective_pressed = phase < 0.5
-
-            if effective_pressed:
-                target_name = remap.get(src_name, src_name)
-                if p.get("swap_bumpers"):
-                    if target_name == "LB":
-                        target_name = "RB"
-                    elif target_name == "RB":
-                        target_name = "LB"
+        if raw_di is not None and di_remap:
+            # DirectInput custom button index -> virtual XInput button
+            for b_idx in raw_di:
+                target_name = di_remap.get(str(b_idx))
                 if target_name and target_name != "NONE":
                     out_btns |= XUSB_BUTTON_MAP.get(target_name, 0)
+            # Still include D-Pad hat bits from raw_btns (UP/DOWN/LEFT/RIGHT)
+            for dpad in ("UP", "DOWN", "LEFT", "RIGHT"):
+                mask = XUSB_BUTTON_MAP[dpad]
+                if raw_btns & mask:
+                    target_name = remap.get(dpad, dpad)
+                    if target_name and target_name != "NONE":
+                        out_btns |= XUSB_BUTTON_MAP.get(target_name, 0)
+        else:
+            for src_name, src_mask in XUSB_BUTTON_MAP.items():
+                pressed = bool(raw_btns & src_mask)
+                was_pressed = bool(self._prev_buttons & src_mask)
+
+                effective_pressed = pressed
+                if src_name in toggles:
+                    if pressed and not was_pressed:
+                        self._toggle_state[src_name] = not self._toggle_state.get(src_name, False)
+                    effective_pressed = self._toggle_state.get(src_name, False)
+
+                if effective_pressed and src_name in turbo:
+                    hz = max(1.0, min(50.0, float(turbo[src_name])))
+                    phase = (now * hz) % 1.0
+                    effective_pressed = phase < 0.5
+
+                if effective_pressed:
+                    target_name = remap.get(src_name, src_name)
+                    if p.get("swap_bumpers"):
+                        if target_name == "LB":
+                            target_name = "RB"
+                        elif target_name == "RB":
+                            target_name = "LB"
+                    if target_name and target_name != "NONE":
+                        out_btns |= XUSB_BUTTON_MAP.get(target_name, 0)
 
         self._prev_buttons = raw_btns
 
@@ -258,6 +275,7 @@ class GamepadProcessor:
                     "lt": round(lt_raw, 4),
                     "rt": round(rt_raw, 4),
                     "buttons": raw_btns,
+                    "dinput_buttons": raw_di if raw_di is not None else [],
                 },
                 "out": {
                     "lx": round(lx_out, 4),

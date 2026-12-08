@@ -15,6 +15,8 @@ from typing import Any
 
 import xinput
 import hid_devices
+import hidhide
+from dinput import DirectInputManager
 from dsp import GamepadProcessor, default_profile
 from vigem import VirtualX360Gamepad
 
@@ -97,6 +99,10 @@ class OpenGamepadEngine:
         self._hid_cache: list[dict] = []
         self._last_hid_check: float = 0.0
         self._last_device_key: str | None = None
+        self.dinput = DirectInputManager()
+        self._was_connected: bool = False
+        self._last_dinput_refresh: float = 0.0
+        self._active_input_type: str = "xinput"
 
     def _load_settings(self) -> dict[str, Any]:
         default_cfg = {
@@ -292,9 +298,12 @@ class OpenGamepadEngine:
                 })
         hid_list = hid_devices.scan_hid_gamepads()
         self._hid_cache = hid_list
+        self.dinput.refresh()
+        di_list = self.dinput.list_devices()
         return {
             "xinput": xinput_slots,
             "hid": hid_list,
+            "dinput": di_list,
             "virtual_slot": self.virtual_slot,
             "virtual_enabled": self.virtual_enabled,
         }
@@ -329,6 +338,14 @@ class OpenGamepadEngine:
                 continue
             if xinput.get_state(i) is not None:
                 return i
+        return None
+
+    def _pick_dinput_index(self) -> int | None:
+        if self.source_mode.startswith("dinput:"):
+            return int(self.source_mode.split(":")[1])
+        for d in self.dinput.list_devices():
+            if not d.get("is_xinput_like"):
+                return d["index"]
         return None
 
     def _loop(self):
@@ -369,8 +386,27 @@ class OpenGamepadEngine:
                 except Exception:
                     pass
 
-            slot = self._pick_slot()
-            self.active_slot = slot
+            slot = None
+            di_idx = None
+            raw = None
+
+            if not self.source_mode.startswith("dinput:"):
+                slot = self._pick_slot()
+                self.active_slot = slot
+                if slot is not None:
+                    raw = xinput.get_state(slot)
+                    self._active_input_type = "xinput"
+
+            if raw is None and not self.source_mode.startswith("xinput:"):
+                self.active_slot = None
+                di_idx = self._pick_dinput_index()
+                if di_idx is not None:
+                    raw = self.dinput.get_state(di_idx)
+                    self._active_input_type = "dinput"
+
+            if raw is None and now - self._last_dinput_refresh > 2.5:
+                self._last_dinput_refresh = now
+                self.dinput.refresh()
 
             # Auto-load bound profile when a device connects
             dev_key = self._current_device_key()
@@ -384,12 +420,11 @@ class OpenGamepadEngine:
             elif not dev_key:
                 self._last_device_key = None
 
-            if slot is not None:
-                raw = xinput.get_state(slot)
-            else:
-                raw = None
-
             if raw is not None:
+                if not self._was_connected:
+                    self._was_connected = True
+                    threading.Thread(target=hidhide.sync_on_reconnect, daemon=True).start()
+
                 with self._lock:
                     processed = self.processor.process(raw, now)
                     vpad = self._vpad if self.virtual_enabled else None
@@ -405,7 +440,13 @@ class OpenGamepadEngine:
                         processed["ry"],
                     )
 
-                bat = self._battery_cache.get(slot) or xinput.get_battery(slot)
+                if slot is not None:
+                    bat = self._battery_cache.get(slot) or xinput.get_battery(slot)
+                    caps = xinput.get_capabilities(slot)
+                else:
+                    bat = {"type": "USB/DInput", "level": "FULL", "percent": None}
+                    caps = {"subtype": "DirectInput", "wireless": False}
+
                 # Prefer Sony HID exact battery % if available and XInput reports UNKNOWN
                 if bat.get("percent") is None and self._hid_cache:
                     for hd in self._hid_cache:
@@ -415,7 +456,8 @@ class OpenGamepadEngine:
 
                 self.latest_telemetry = {
                     "connected": True,
-                    "slot": slot,
+                    "input_type": self._active_input_type,
+                    "slot": slot if slot is not None else f"DI:{di_idx}",
                     "virtual_enabled": self.virtual_enabled,
                     "virtual_slot": self.virtual_slot,
                     "virtual_error": self.virtual_error,
@@ -423,14 +465,23 @@ class OpenGamepadEngine:
                     "target_hz": target_hz,
                     "jitter_ms": self._jitter_ms,
                     "battery": bat,
-                    "capabilities": xinput.get_capabilities(slot),
+                    "capabilities": caps,
                     "hid_devices": self._hid_cache,
                     "raw": processed["norm"]["raw"],
                     "out": processed["norm"]["out"],
                 }
             else:
+                if self._was_connected:
+                    self._was_connected = False
+                    with self._lock:
+                        self.processor._prev_l = None
+                        self.processor._prev_r = None
+                        if self.virtual_enabled and self._vpad is not None:
+                            self._vpad.reset()
+
                 self.latest_telemetry = {
                     "connected": False,
+                    "input_type": None,
                     "slot": None,
                     "virtual_enabled": self.virtual_enabled,
                     "virtual_slot": self.virtual_slot,
@@ -441,7 +492,7 @@ class OpenGamepadEngine:
                     "battery": {"type": "DISCONNECTED", "level": "UNKNOWN", "percent": None},
                     "capabilities": None,
                     "hid_devices": self._hid_cache,
-                    "raw": {"lx": 0.0, "ly": 0.0, "rx": 0.0, "ry": 0.0, "lt": 0.0, "rt": 0.0, "buttons": 0},
+                    "raw": {"lx": 0.0, "ly": 0.0, "rx": 0.0, "ry": 0.0, "lt": 0.0, "rt": 0.0, "buttons": 0, "dinput_buttons": []},
                     "out": {"lx": 0.0, "ly": 0.0, "rx": 0.0, "ry": 0.0, "lt": 0.0, "rt": 0.0, "buttons": 0},
                 }
 
