@@ -9,6 +9,11 @@ import os
 
 os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+# Disable RAWINPUT and WGI backends when using dummy video driver (no HWND),
+# so SDL2 uses WinMM / DirectInput / XInput reliably in headless background threads.
+os.environ.setdefault("SDL_JOYSTICK_RAWINPUT", "0")
+os.environ.setdefault("SDL_JOYSTICK_WGI", "0")
+os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 try:
     import pygame
@@ -44,7 +49,7 @@ class DirectInputManager:
             return False
         if not self._initialized:
             try:
-                pygame.init()
+                pygame.display.init()
                 pygame.joystick.init()
                 self._initialized = True
                 self.refresh()
@@ -61,7 +66,6 @@ class DirectInputManager:
             self._joysticks = []
             for i in range(pygame.joystick.get_count()):
                 js = pygame.joystick.Joystick(i)
-                js.init()
                 self._joysticks.append(js)
         except Exception:
             self._joysticks = []
@@ -73,17 +77,24 @@ class DirectInputManager:
         for idx, js in enumerate(self._joysticks):
             try:
                 name = js.get_name() or f"Generic Gamepad {idx}"
-                if "XBOX 360 FOR WINDOWS" in name.upper() or "XINPUT" in name.upper():
-                    is_xinput_like = True
-                else:
-                    is_xinput_like = False
+                guid = (js.get_guid() or "").lower() if hasattr(js, "get_guid") else ""
+                up = name.upper()
+                # SDL2 marks XInput devices with '78' ('x') at byte 14 of the 16-byte GUID
+                is_sdl_xinput = (len(guid) == 32 and guid[28:30] == "78") or up.startswith("XINPUT CONTROLLER")
+                is_vigem_x360 = (
+                    "XBOX 360 FOR WINDOWS" in up
+                    or (len(guid) >= 20 and guid[8:12] == "5e04" and guid[16:20] == "8e02")
+                )
+                is_xinput_like = bool(is_sdl_xinput or is_vigem_x360)
                 out.append({
                     "index": idx,
                     "name": name,
+                    "guid": guid,
                     "axes": js.get_numaxes(),
                     "buttons": js.get_numbuttons(),
                     "hats": js.get_numhats(),
                     "is_xinput_like": is_xinput_like,
+                    "is_virtual_vigem": bool(is_vigem_x360),
                 })
             except Exception:
                 pass
@@ -146,8 +157,8 @@ class DirectInputManager:
                 elif hx > 0:
                     buttons_mask |= XUSB_BUTTON_MAP["RIGHT"]
 
-            # Map extra buttons 6/7 as LT/RT fallback if no analog trigger axes
-            if num_axes < 6 and num_btns >= 8:
+            # Map digital L2/R2 buttons (6/7) on 12-button PS-style DInput pads without analog trigger axes
+            if num_axes < 6 and num_btns >= 12:
                 if js.get_button(6):
                     lt = 255
                 if js.get_button(7):

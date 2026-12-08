@@ -13,6 +13,21 @@ from vigem import XUSB_BUTTON_MAP
 
 ALL_BUTTONS = list(XUSB_BUTTON_MAP.keys())
 
+# Mirrors dinput.DEFAULT_DINPUT_BTN_MAP without circular import issues
+FALLBACK_DINPUT_BTN_MAP = [
+    "A",      # 0
+    "B",      # 1
+    "X",      # 2
+    "Y",      # 3
+    "LB",     # 4
+    "RB",     # 5
+    "BACK",   # 6
+    "START",  # 7
+    "LS",     # 8
+    "RS",     # 9
+    "GUIDE",  # 10
+]
+
 
 def default_stick_config() -> dict[str, Any]:
     return {
@@ -60,6 +75,26 @@ def default_profile(name: str = "Default") -> dict[str, Any]:
         "rumble_passthrough": True,
         "rumble_gain": 1.0,
     }
+
+
+def deep_merge_profile(data: dict[str, Any] | None, fallback_name: str = "Default") -> dict[str, Any]:
+    """Deep-merge partial or legacy profile dicts onto a complete default_profile schema."""
+    name = (data or {}).get("name") or fallback_name
+    base = default_profile(str(name))
+    if not isinstance(data, dict):
+        return base
+
+    nested_dicts = ("left_stick", "right_stick", "left_trigger", "right_trigger", "button_remap")
+    for k, v in data.items():
+        if k in nested_dicts and isinstance(v, dict):
+            base[k].update(v)
+        elif k in ("dinput_remap", "turbo_buttons") and isinstance(v, dict):
+            base[k] = copy.deepcopy(v)
+        elif k == "toggle_buttons" and isinstance(v, list):
+            base[k] = list(v)
+        elif v is not None:
+            base[k] = copy.deepcopy(v)
+    return base
 
 
 def _apply_curve_scalar(t: float, cfg: dict[str, Any]) -> float:
@@ -170,15 +205,17 @@ class GamepadProcessor:
     """Stateful DSP processor handling smoothing, turbo, and toggle buttons."""
 
     def __init__(self, profile: dict[str, Any] | None = None):
-        self.profile = copy.deepcopy(profile) if profile else default_profile()
+        self.profile = deep_merge_profile(profile) if profile else default_profile()
         self._prev_l: tuple[float, float] | None = None
         self._prev_r: tuple[float, float] | None = None
         self._toggle_state: dict[str, bool] = {}
         self._prev_buttons: int = 0
+        self._prev_target_pressed: set[str] = set()
 
     def set_profile(self, profile: dict[str, Any]):
-        self.profile = copy.deepcopy(profile)
+        self.profile = deep_merge_profile(profile)
         self._toggle_state.clear()
+        self._prev_target_pressed.clear()
 
     def process(self, raw_state: dict[str, Any], now: float | None = None) -> dict[str, Any]:
         if now is None:
@@ -187,12 +224,12 @@ class GamepadProcessor:
         p = self.profile
 
         # Normalize raw sticks (-1..1) and triggers (0..1)
-        lx_raw = max(-1.0, raw_state["lx"] / 32767.0)
-        ly_raw = max(-1.0, raw_state["ly"] / 32767.0)
-        rx_raw = max(-1.0, raw_state["rx"] / 32767.0)
-        ry_raw = max(-1.0, raw_state["ry"] / 32767.0)
-        lt_raw = raw_state["lt"] / 255.0
-        rt_raw = raw_state["rt"] / 255.0
+        lx_raw = max(-1.0, min(1.0, raw_state["lx"] / 32767.0))
+        ly_raw = max(-1.0, min(1.0, raw_state["ly"] / 32767.0))
+        rx_raw = max(-1.0, min(1.0, raw_state["rx"] / 32767.0))
+        ry_raw = max(-1.0, min(1.0, raw_state["ry"] / 32767.0))
+        lt_raw = max(0.0, min(1.0, raw_state["lt"] / 255.0))
+        rt_raw = max(0.0, min(1.0, raw_state["rt"] / 255.0))
 
         if p.get("swap_sticks"):
             lx_raw, ly_raw, rx_raw, ry_raw = rx_raw, ry_raw, lx_raw, ly_raw
@@ -202,13 +239,7 @@ class GamepadProcessor:
         self._prev_l = (lx_out, ly_out)
         self._prev_r = (rx_out, ry_out)
 
-        if p.get("swap_triggers"):
-            lt_raw, rt_raw = rt_raw, lt_raw
-
-        lt_out = process_trigger(lt_raw, p["left_trigger"])
-        rt_out = process_trigger(rt_raw, p["right_trigger"])
-
-        # Button remapping, bumper swap, toggle, turbo
+        # Resolve physical buttons (XInput or DirectInput) -> virtual target actions
         raw_btns = raw_state["buttons"]
         raw_di = raw_state.get("raw_dinput_buttons")
         di_remap = p.get("dinput_remap", {})
@@ -216,47 +247,90 @@ class GamepadProcessor:
         turbo = p.get("turbo_buttons", {})
         toggles = set(p.get("toggle_buttons", []))
 
-        out_btns = 0
-        if raw_di is not None and di_remap:
-            # DirectInput custom button index -> virtual XInput button
+        active_targets: set[str] = set()
+        target_sources: dict[str, set[str]] = {}
+
+        def _record_target(t_name: str | None, src_label: str | None = None):
+            if not t_name or t_name == "NONE":
+                return
+            if t_name == "LT":
+                nonlocal lt_raw
+                lt_raw = 1.0
+                return
+            if t_name == "RT":
+                nonlocal rt_raw
+                rt_raw = 1.0
+                return
+            if t_name in XUSB_BUTTON_MAP:
+                active_targets.add(t_name)
+                if src_label:
+                    target_sources.setdefault(t_name, set()).add(src_label)
+
+        if raw_di is not None:
             for b_idx in raw_di:
-                target_name = di_remap.get(str(b_idx))
-                if target_name and target_name != "NONE":
-                    out_btns |= XUSB_BUTTON_MAP.get(target_name, 0)
-            # Still include D-Pad hat bits from raw_btns (UP/DOWN/LEFT/RIGHT)
+                b_str = str(b_idx)
+                if b_str in di_remap:
+                    _record_target(di_remap[b_str], f"DI:{b_str}")
+                elif 0 <= b_idx < len(FALLBACK_DINPUT_BTN_MAP):
+                    def_btn = FALLBACK_DINPUT_BTN_MAP[b_idx]
+                    _record_target(remap.get(def_btn, def_btn), def_btn)
+            # Include D-Pad hat directions from raw_btns
             for dpad in ("UP", "DOWN", "LEFT", "RIGHT"):
-                mask = XUSB_BUTTON_MAP[dpad]
-                if raw_btns & mask:
-                    target_name = remap.get(dpad, dpad)
-                    if target_name and target_name != "NONE":
-                        out_btns |= XUSB_BUTTON_MAP.get(target_name, 0)
+                if raw_btns & XUSB_BUTTON_MAP[dpad]:
+                    _record_target(remap.get(dpad, dpad), dpad)
         else:
             for src_name, src_mask in XUSB_BUTTON_MAP.items():
-                pressed = bool(raw_btns & src_mask)
-                was_pressed = bool(self._prev_buttons & src_mask)
+                if raw_btns & src_mask:
+                    _record_target(remap.get(src_name, src_name), src_name)
 
+        # Also index configured remap sources for toggle buttons even when currently released
+        configured_sources: dict[str, set[str]] = {}
+        for src_k, tgt_v in remap.items():
+            if tgt_v and tgt_v != "NONE":
+                configured_sources.setdefault(tgt_v, set()).add(src_k)
+
+        if p.get("swap_triggers"):
+            lt_raw, rt_raw = rt_raw, lt_raw
+
+        lt_out = process_trigger(lt_raw, p["left_trigger"])
+        rt_out = process_trigger(rt_raw, p["right_trigger"])
+
+        out_btns = 0
+        for btn_name in ALL_BUTTONS:
+            pressed = btn_name in active_targets
+            was_pressed = btn_name in self._prev_target_pressed
+            srcs = target_sources.get(btn_name, set()) | configured_sources.get(btn_name, set())
+
+            is_toggle = (btn_name in toggles) or any(s in toggles for s in srcs)
+            if is_toggle:
+                if pressed and not was_pressed:
+                    self._toggle_state[btn_name] = not self._toggle_state.get(btn_name, False)
+                effective_pressed = self._toggle_state.get(btn_name, False)
+            else:
                 effective_pressed = pressed
-                if src_name in toggles:
-                    if pressed and not was_pressed:
-                        self._toggle_state[src_name] = not self._toggle_state.get(src_name, False)
-                    effective_pressed = self._toggle_state.get(src_name, False)
 
-                if effective_pressed and src_name in turbo:
-                    hz = max(1.0, min(50.0, float(turbo[src_name])))
-                    phase = (now * hz) % 1.0
-                    effective_pressed = phase < 0.5
+            if effective_pressed:
+                hz_cfg = turbo.get(btn_name)
+                if hz_cfg is None:
+                    for s in target_sources.get(btn_name, ()):
+                        if s in turbo:
+                            hz_cfg = turbo[s]
+                            break
+                if hz_cfg is not None:
+                    hz = max(1.0, min(50.0, float(hz_cfg)))
+                    effective_pressed = ((now * hz) % 1.0) < 0.5
 
-                if effective_pressed:
-                    target_name = remap.get(src_name, src_name)
-                    if p.get("swap_bumpers"):
-                        if target_name == "LB":
-                            target_name = "RB"
-                        elif target_name == "RB":
-                            target_name = "LB"
-                    if target_name and target_name != "NONE":
-                        out_btns |= XUSB_BUTTON_MAP.get(target_name, 0)
+            if effective_pressed:
+                final_name = btn_name
+                if p.get("swap_bumpers"):
+                    if final_name == "LB":
+                        final_name = "RB"
+                    elif final_name == "RB":
+                        final_name = "LB"
+                out_btns |= XUSB_BUTTON_MAP.get(final_name, 0)
 
         self._prev_buttons = raw_btns
+        self._prev_target_pressed = active_targets
 
         return {
             "buttons": out_btns,

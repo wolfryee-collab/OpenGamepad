@@ -17,7 +17,7 @@ import xinput
 import hid_devices
 import hidhide
 from dinput import DirectInputManager
-from dsp import GamepadProcessor, default_profile
+from dsp import GamepadProcessor, deep_merge_profile, default_profile
 from vigem import VirtualX360Gamepad
 
 if getattr(sys, "frozen", False):
@@ -32,11 +32,11 @@ def ensure_builtin_profiles():
     presets = {}
 
     p_def = default_profile("Default")
-    p_def["description"] = "Сбалансированный стандартный профиль"
+    p_def["description"] = "Balanced standard configuration"
     presets["Default"] = p_def
 
     p_fps = default_profile("FPS Precision")
-    p_fps["description"] = "Точный прицел (S-кривая R-стика, Hair-Trigger 18%)"
+    p_fps["description"] = "Precision aim (R-stick precision curve, 18% Hair-Trigger)"
     p_fps["left_stick"]["deadzone_inner"] = 0.06
     p_fps["left_stick"]["curve_type"] = "instant"
     p_fps["right_stick"]["deadzone_inner"] = 0.04
@@ -48,7 +48,7 @@ def ensure_builtin_profiles():
     presets["FPS Precision"] = p_fps
 
     p_race = default_profile("Racing Sim")
-    p_race["description"] = "Линейный руль без мёртвой зоны и плавный газ/тормоз"
+    p_race["description"] = "Linear steering with low deadzone and smooth pedals"
     p_race["left_stick"]["deadzone_inner"] = 0.02
     p_race["left_stick"]["curve_type"] = "linear"
     p_race["right_trigger"]["curve_exponent"] = 1.35
@@ -56,7 +56,7 @@ def ensure_builtin_profiles():
     presets["Racing Sim"] = p_race
 
     p_fight = default_profile("Fighting Arcade")
-    p_fight["description"] = "Осевая мёртвая зона и цифровые триггеры"
+    p_fight["description"] = "Axial deadzone and instant digital triggers"
     p_fight["left_stick"]["deadzone_shape"] = "axial"
     p_fight["left_stick"]["deadzone_inner"] = 0.12
     p_fight["left_trigger"]["digital_mode"] = True
@@ -103,13 +103,14 @@ class OpenGamepadEngine:
         self._was_connected: bool = False
         self._last_dinput_refresh: float = 0.0
         self._active_input_type: str = "xinput"
+        self._active_di_index: int | None = None
 
     def _load_settings(self) -> dict[str, Any]:
         default_cfg = {
             "auto_virtual": True,
             "last_profile": "Default",
             "language": "en",
-            "device_profiles": {},  # e.g. {"045E:0B12": "FPS Precision"}
+            "device_profiles": {},  # e.g. {"0x045E:0x0B12:serial": "FPS Precision"}
         }
         if os.path.exists(self._settings_path):
             try:
@@ -118,6 +119,17 @@ class OpenGamepadEngine:
                 default_cfg.update(data)
             except Exception:
                 pass
+        # Purge any accidental virtual ViGEmBus keys from older versions (0x045E:0x028E:01..04)
+        dp = default_cfg.get("device_profiles")
+        if isinstance(dp, dict):
+            stale = [
+                k for k in dp
+                if k.upper().startswith("0X045E:0X028E:")
+                and k.split(":")[-1].isdigit()
+                and len(k.split(":")[-1]) <= 2
+            ]
+            for k in stale:
+                dp.pop(k, None)
         return default_cfg
 
     def save_settings(self):
@@ -135,10 +147,19 @@ class OpenGamepadEngine:
         self.save_settings()
 
     def _current_device_key(self) -> str | None:
-        if self._hid_cache:
-            d = self._hid_cache[0]
-            return f"{d.get('vid','')}:{d.get('pid','')}:{d.get('serial','')}"
-        if self.active_slot is not None:
+        for d in self._hid_cache:
+            vid_s = str(d.get("vid", ""))
+            pid_s = str(d.get("pid", ""))
+            ser_s = str(d.get("serial", ""))
+            if vid_s.upper() == "0X045E" and pid_s.upper() == "0X028E" and ser_s.isdigit() and len(ser_s) <= 2:
+                continue
+            return f"{vid_s}:{pid_s}:{ser_s}"
+        if self._active_input_type == "dinput" and self._active_di_index is not None:
+            for dev in self.dinput.list_devices():
+                if dev.get("index") == self._active_di_index and not dev.get("is_virtual_vigem"):
+                    ident = dev.get("guid") or dev.get("name") or str(self._active_di_index)
+                    return f"dinput:{ident}"
+        if self.active_slot is not None and self.active_slot != self.virtual_slot:
             return f"xinput:{self.active_slot}"
         return None
 
@@ -180,24 +201,25 @@ class OpenGamepadEngine:
         path = os.path.join(PROFILES_DIR, f"{safe}.json")
         if not os.path.exists(path):
             return default_profile(safe)
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        # Merge missing keys from default_profile
-        base = default_profile(safe)
-        base.update(data)
-        return base
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            return default_profile(safe)
+        return deep_merge_profile(data, safe)
 
     def apply_profile(self, profile_data: dict[str, Any], save: bool = True) -> dict[str, Any]:
         with self._lock:
             name = profile_data.get("name") or self.active_profile_name or "Default"
             safe = "".join(c for c in name if c.isalnum() or c in (" ", "_", "-")).strip() or "Default"
-            profile_data["name"] = safe
+            merged = deep_merge_profile(profile_data, safe)
+            merged["name"] = safe
             self.active_profile_name = safe
-            self.processor.set_profile(profile_data)
+            self.processor.set_profile(merged)
             if save:
                 os.makedirs(PROFILES_DIR, exist_ok=True)
                 with open(os.path.join(PROFILES_DIR, f"{safe}.json"), "w", encoding="utf-8") as f:
-                    json.dump(profile_data, f, indent=2, ensure_ascii=False)
+                    json.dump(self.processor.profile, f, indent=2, ensure_ascii=False)
                 self.bind_profile_to_current_device(safe)
             return copy.deepcopy(self.processor.profile)
 
@@ -310,6 +332,7 @@ class OpenGamepadEngine:
             "dinput": di_list,
             "virtual_slot": self.virtual_slot,
             "virtual_enabled": self.virtual_enabled,
+            "source_mode": self.source_mode,
         }
 
     # --- Polling Loop ---
@@ -353,10 +376,22 @@ class OpenGamepadEngine:
         return None
 
     def _pick_dinput_index(self) -> int | None:
+        devs = self.dinput.list_devices()
         if self.source_mode.startswith("dinput:"):
-            return int(self.source_mode.split(":")[1])
-        for d in self.dinput.list_devices():
-            if not d.get("is_xinput_like"):
+            try:
+                idx = int(self.source_mode.split(":")[1])
+            except ValueError:
+                return None
+            for d in devs:
+                if d["index"] == idx and not d.get("is_virtual_vigem"):
+                    return idx
+            return None
+        for d in devs:
+            if not d.get("is_xinput_like") and not d.get("is_virtual_vigem"):
+                return d["index"]
+        # Fallback: when no physical XInput slot is active, allow any non-virtual SDL joystick
+        for d in devs:
+            if not d.get("is_virtual_vigem"):
                 return d["index"]
         return None
 
@@ -408,13 +443,17 @@ class OpenGamepadEngine:
                 if slot is not None:
                     raw = xinput.get_state(slot)
                     self._active_input_type = "xinput"
+                    self._active_di_index = None
 
             if raw is None and not self.source_mode.startswith("xinput:"):
                 self.active_slot = None
                 di_idx = self._pick_dinput_index()
+                self._active_di_index = di_idx
                 if di_idx is not None:
                     raw = self.dinput.get_state(di_idx)
                     self._active_input_type = "dinput"
+            elif raw is None:
+                self._active_di_index = None
 
             if raw is None and now - self._last_dinput_refresh > 2.5:
                 self._last_dinput_refresh = now

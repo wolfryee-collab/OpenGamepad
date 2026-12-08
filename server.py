@@ -20,6 +20,7 @@ from updater import AppUpdater, APP_VERSION
 
 RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 WEB_DIR = os.path.join(RES_DIR, "web")
+BROADCASTER_KEY = web.AppKey("broadcaster", asyncio.Task)
 
 
 def create_app(engine: OpenGamepadEngine, updater: AppUpdater | None = None, on_show_window=None) -> web.Application:
@@ -162,12 +163,18 @@ def create_app(engine: OpenGamepadEngine, updater: AppUpdater | None = None, on_
 
     async def on_startup(app_inst):
         engine.start()
-        app_inst["broadcaster"] = asyncio.create_task(telemetry_broadcaster(app_inst))
+        app_inst[BROADCASTER_KEY] = asyncio.create_task(telemetry_broadcaster(app_inst))
 
     async def on_cleanup(app_inst):
-        task = app_inst.get("broadcaster")
+        task = app_inst.get(BROADCASTER_KEY)
         if task:
             task.cancel()
+        for ws in list(ws_clients):
+            try:
+                await ws.close()
+            except Exception:
+                pass
+        ws_clients.clear()
         engine.stop()
 
     app.on_startup.append(on_startup)

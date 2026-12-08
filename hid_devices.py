@@ -26,7 +26,15 @@ KNOWN_CONTROLLERS = {
 GAMEPAD_USAGES = {(0x01, 0x04), (0x01, 0x05)}  # Generic Desktop: Joystick, Gamepad
 
 
-def scan_hid_gamepads() -> list[dict]:
+def is_virtual_vigem_hid(vid: int, pid: int, serial: str | None) -> bool:
+    """Return True if this HID entry matches a ViGEmBus virtual Xbox 360 target (serial '01'..'04')."""
+    if vid != 0x045E or pid != 0x028E:
+        return False
+    s = (serial or "").strip()
+    return bool(s.isdigit() and 1 <= len(s) <= 2)
+
+
+def scan_hid_gamepads(include_virtual: bool = False) -> list[dict]:
     """Return list of connected HID gamepads with VID/PID, name, interface, and battery if supported."""
     if hid is None:
         return []
@@ -47,6 +55,10 @@ def scan_hid_gamepads() -> list[dict]:
         is_gamepad = (usage_page, usage) in GAMEPAD_USAGES
 
         if not (is_known or is_gamepad):
+            continue
+
+        serial_str = d.get("serial_number") or ""
+        if not include_virtual and is_virtual_vigem_hid(vid, pid, serial_str):
             continue
 
         key = (vid, pid, d.get("serial_number") or d.get("path"))

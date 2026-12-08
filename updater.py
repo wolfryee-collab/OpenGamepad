@@ -14,7 +14,7 @@ import threading
 import urllib.request
 from typing import Any
 
-APP_VERSION = "1.1.2"
+APP_VERSION = "1.2.0"
 GITHUB_REPO = "wolfryee-collab/OpenGamepad"
 RELEASES_LATEST_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 
@@ -38,6 +38,13 @@ class AppUpdater:
             "message": "",
         }
         self._cached_release: dict[str, Any] | None = None
+        if getattr(sys, "frozen", False):
+            stale_new = os.path.abspath(sys.executable) + ".new"
+            if os.path.exists(stale_new):
+                try:
+                    os.remove(stale_new)
+                except Exception:
+                    pass
 
     def check_for_updates(self) -> dict[str, Any]:
         with self._lock:

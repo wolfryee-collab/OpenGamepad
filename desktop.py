@@ -105,6 +105,11 @@ def main():
             except Exception:
                 pass
         engine.stop()
+        try:
+            if os.path.exists(PORT_FILE):
+                os.remove(PORT_FILE)
+        except Exception:
+            pass
 
     def _show_window(_icon=None, _item=None):
         w = state.get("window")
@@ -220,6 +225,11 @@ def main():
     except Exception:
         pass
     engine.stop()
+    try:
+        if os.path.exists(PORT_FILE):
+            os.remove(PORT_FILE)
+    except Exception:
+        pass
     if mutex:
         ctypes.windll.kernel32.CloseHandle(mutex)
 

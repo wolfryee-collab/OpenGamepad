@@ -21,6 +21,14 @@ const circData = {
 
 const $ = (id) => document.getElementById(id);
 
+function escapeHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function showToast(msg) {
   const t = $("toast");
   t.textContent = msg;
@@ -81,7 +89,7 @@ async function refreshProfiles() {
 
     const row = document.createElement("div");
     row.className = "profile-item" + (p.name === data.active ? " active" : "");
-    row.innerHTML = `<div><strong>${p.name}</strong><div class="hint">${p.description || ""}</div></div><span>${p.name === data.active ? t("prof_active") : t("prof_select")}</span>`;
+    row.innerHTML = `<div><strong>${escapeHtml(p.name)}</strong><div class="hint">${escapeHtml(p.description || "")}</div></div><span>${p.name === data.active ? t("prof_active") : t("prof_select")}</span>`;
     row.onclick = () => selectProfile(p.name);
     list.appendChild(row);
   });
@@ -101,6 +109,13 @@ $("btn-save-profile").addEventListener("click", async () => {
   await apiPost("/api/profile/save", { ...profile, _save: true });
   await refreshProfiles();
   showToast(`${t("toast_saved")} ${profile.name}`);
+});
+
+$("new-profile-name").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    $("btn-create-profile").click();
+  }
 });
 
 $("btn-create-profile").addEventListener("click", async () => {
@@ -134,12 +149,14 @@ $("import-profile-file").addEventListener("change", async (e) => {
   if (!file) return;
   try {
     const parsed = JSON.parse(await file.text());
-    profile = parsed;
-    await apiPost("/api/profile/save", { ...profile, _save: true });
+    const res = await apiPost("/api/profile/save", { ...parsed, _save: true });
+    profile = res.config;
     await refreshProfiles();
     showToast(`${t("toast_imported")} ${profile.name}`);
   } catch {
     showToast(t("toast_json_err"));
+  } finally {
+    e.target.value = "";
   }
 });
 
@@ -167,24 +184,34 @@ function updateVirtualBtn(enabled, vslot, err) {
 // --- Devices & Rumble ---
 async function refreshDevices() {
   const d = await apiGet("/api/devices");
+  if (d.source_mode && $("cfg-source")) {
+    const sel = $("cfg-source");
+    if (![...sel.options].some((o) => o.value === d.source_mode)) {
+      const opt = document.createElement("option");
+      opt.value = d.source_mode;
+      opt.textContent = d.source_mode;
+      sel.appendChild(opt);
+    }
+    sel.value = d.source_mode;
+  }
   const box = $("device-info-box");
   const lines = [];
   if (d.xinput.length) {
     d.xinput.forEach((x) => {
       const cap = x.capabilities || {};
       const bat = x.battery || {};
-      lines.push(`<b>XInput Slot ${x.slot}</b> · ${cap.subtype || "Gamepad"} (${cap.wireless ? t("wireless") : t("wired")}) · ${t("battery_lbl")}: ${bat.type}${bat.percent != null ? ` (${bat.percent}%)` : ""}`);
+      lines.push(`<b>XInput Slot ${escapeHtml(x.slot)}</b> · ${escapeHtml(cap.subtype || "Gamepad")} (${cap.wireless ? t("wireless") : t("wired")}) · ${t("battery_lbl")}: ${escapeHtml(bat.type)}${bat.percent != null ? ` (${escapeHtml(bat.percent)}%)` : ""}`);
     });
   }
   if (d.hid.length) {
     d.hid.forEach((h) => {
-      const b = h.battery ? ` · ${t("battery_lbl")}: ${h.battery.percent}% (${h.battery.type})` : "";
-      lines.push(`<b>HID:</b> ${h.name} [${h.vid}:${h.pid}]${b}`);
+      const b = h.battery ? ` · ${t("battery_lbl")}: ${escapeHtml(h.battery.percent)}% (${escapeHtml(h.battery.type)})` : "";
+      lines.push(`<b>HID:</b> ${escapeHtml(h.name)} [${escapeHtml(h.vid)}:${escapeHtml(h.pid)}]${b}`);
     });
   }
   if (d.dinput && d.dinput.length) {
-    d.dinput.filter((di) => !di.is_xinput_like).forEach((di) => {
-      lines.push(`<b>DirectInput #${di.index}:</b> ${di.name} (${di.buttons} btns, ${di.axes} axes)`);
+    d.dinput.filter((di) => !di.is_xinput_like && !di.is_virtual_vigem).forEach((di) => {
+      lines.push(`<b>DirectInput #${escapeHtml(di.index)}:</b> ${escapeHtml(di.name)} (${escapeHtml(di.buttons)} btns, ${escapeHtml(di.axes)} axes)`);
     });
   }
   box.innerHTML = lines.length ? lines.join("<br/>") : t("no_dev");
@@ -409,9 +436,22 @@ function drawCurveEditor() {
     ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(pad + gw, y); ctx.stroke();
   }
 
-  // Deadzone shaded box
+  // Deadzone shaded boxes (inner & outer)
   ctx.fillStyle = "rgba(239, 68, 68, 0.12)";
   ctx.fillRect(pad, pad, gw * cfg.deadzone_inner, gh);
+  if (cfg.deadzone_outer < 0.999) {
+    ctx.fillStyle = "rgba(124, 77, 255, 0.09)";
+    ctx.fillRect(pad + gw * cfg.deadzone_outer, pad, gw * (1 - cfg.deadzone_outer), gh);
+  }
+
+  // Anti-deadzone reference line
+  if (cfg.anti_deadzone > 0.005) {
+    const adzY = pad + gh - cfg.anti_deadzone * gh;
+    ctx.strokeStyle = "rgba(245, 158, 11, 0.45)";
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(pad, adzY); ctx.lineTo(pad + gw, adzY); ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
   // Diagonal reference
   ctx.strokeStyle = "#334155";
@@ -420,9 +460,7 @@ function drawCurveEditor() {
   ctx.setLineDash([]);
 
   // Response curve with subtle area fill
-  ctx.strokeStyle = "#00e5ff";
-  ctx.lineWidth = 2.8;
-  ctx.beginPath();
+  const curveCoords = [];
   for (let px = 0; px <= 100; px++) {
     const xNorm = px / 100;
     let yNorm = 0;
@@ -431,10 +469,26 @@ function drawCurveEditor() {
       const curved = evalCurveJS(norm, cfg);
       yNorm = cfg.anti_deadzone + curved * (1 - cfg.anti_deadzone);
     }
-    const cx = pad + xNorm * gw;
-    const cy = pad + gh - Math.min(1, yNorm) * gh;
-    if (px === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+    curveCoords.push([pad + xNorm * gw, pad + gh - Math.min(1, yNorm) * gh]);
   }
+
+  const areaGrad = ctx.createLinearGradient(0, pad, 0, pad + gh);
+  areaGrad.addColorStop(0, "rgba(0, 229, 255, 0.16)");
+  areaGrad.addColorStop(1, "rgba(0, 229, 255, 0.0)");
+  ctx.fillStyle = areaGrad;
+  ctx.beginPath();
+  ctx.moveTo(pad, pad + gh);
+  curveCoords.forEach(([cx, cy]) => ctx.lineTo(cx, cy));
+  ctx.lineTo(pad + gw, pad + gh);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = "#00e5ff";
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  curveCoords.forEach(([cx, cy], idx) => {
+    if (idx === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+  });
   ctx.stroke();
 
   // Axis labels
@@ -506,12 +560,24 @@ function bindTriggerInputs() {
       const v = Number(e.target.value) / 100;
       profile[key].deadzone_inner = v;
       $(`${p}-dz-in-val`).textContent = Math.round(v * 100) + "%";
+      if (profile[key].deadzone_outer < v + 0.05) {
+        const clampedOut = Math.min(1.0, Number((v + 0.05).toFixed(2)));
+        profile[key].deadzone_outer = clampedOut;
+        $(`${p}-dz-out`).value = Math.round(clampedOut * 100);
+        $(`${p}-dz-out-val`).textContent = Math.round(clampedOut * 100) + "%";
+      }
       pushProfileLive(false);
     });
     $(`${p}-dz-out`).addEventListener("input", (e) => {
       const v = Number(e.target.value) / 100;
       profile[key].deadzone_outer = v;
       $(`${p}-dz-out-val`).textContent = Math.round(v * 100) + "%";
+      if (profile[key].deadzone_inner > v - 0.05) {
+        const clampedIn = Math.max(0.0, Number((v - 0.05).toFixed(2)));
+        profile[key].deadzone_inner = clampedIn;
+        $(`${p}-dz-in`).value = Math.round(clampedIn * 100);
+        $(`${p}-dz-in-val`).textContent = Math.round(clampedIn * 100) + "%";
+      }
       pushProfileLive(false);
     });
     $(`${p}-exp`).addEventListener("input", (e) => {
@@ -530,6 +596,7 @@ function bindTriggerInputs() {
 }
 
 // --- Button Matrix & Press-to-Bind ---
+const MATRIX_TARGETS = [...ALL_BUTTONS, "LT", "RT"];
 let listeningTargetBtn = null;
 let listeningWaitRelease = false;
 
@@ -540,46 +607,115 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-function getBoundLabelForVirtual(vbtn) {
+function getBindingsForVirtual(vbtn) {
   const diMap = profile.dinput_remap || {};
-  const diMatches = Object.entries(diMap).filter(([, v]) => v === vbtn).map(([k]) => `DI #${k}`);
-  const xMatches = Object.entries(profile.button_remap || {}).filter(([, v]) => v === vbtn).map(([k]) => k);
-  const all = [...xMatches, ...diMatches];
-  return all.length ? all.join(", ") : t("btn_disabled");
+  const diKeys = Object.entries(diMap).filter(([, v]) => v === vbtn).map(([k]) => k);
+  const xKeys = Object.entries(profile.button_remap || {}).filter(([, v]) => v === vbtn).map(([k]) => k);
+  return { xKeys, diKeys };
+}
+
+function getBoundLabelForVirtual(vbtn) {
+  const { xKeys, diKeys } = getBindingsForVirtual(vbtn);
+  const all = [...xKeys, ...diKeys.map((k) => `DI #${k}`)];
+  if (all.length) return { label: all.join(", "), muted: false };
+  if (vbtn === "LT" || vbtn === "RT") return { label: t("btn_analog_axis"), muted: false };
+  return { label: t("btn_disabled"), muted: true };
+}
+
+function assignPhysicalToVirtual(vbtn, physSource) {
+  profile.button_remap = profile.button_remap || {};
+  profile.dinput_remap = profile.dinput_remap || {};
+
+  // Clear previous bindings that targeted vbtn
+  Object.keys(profile.button_remap).forEach((k) => {
+    if (profile.button_remap[k] === vbtn) {
+      profile.button_remap[k] = "NONE";
+    }
+  });
+  Object.keys(profile.dinput_remap).forEach((k) => {
+    if (profile.dinput_remap[k] === vbtn) {
+      delete profile.dinput_remap[k];
+    }
+  });
+
+  if (!physSource || physSource === "NONE" || physSource === "ANALOG") {
+    return;
+  }
+  if (physSource.startsWith("DI:")) {
+    const idxStr = physSource.slice(3);
+    profile.dinput_remap[idxStr] = vbtn;
+  } else {
+    profile.button_remap[physSource] = vbtn;
+  }
 }
 
 function buildButtonMatrix() {
   if (!profile) return;
   const wrap = $("button-matrix");
   wrap.innerHTML = "";
-  ALL_BUTTONS.forEach((btn) => {
+  MATRIX_TARGETS.forEach((btn) => {
+    const isTriggerTarget = btn === "LT" || btn === "RT";
     const card = document.createElement("div");
     const isListening = listeningTargetBtn === btn;
     card.className = "btn-card" + (isListening ? " listening" : "");
     card.id = `bcard-${btn}`;
 
-    const target = profile.button_remap?.[btn] || btn;
+    const { xKeys, diKeys } = getBindingsForVirtual(btn);
     const turboHz = profile.turbo_buttons?.[btn] || 0;
     const isToggle = (profile.toggle_buttons || []).includes(btn);
-    const boundLbl = getBoundLabelForVirtual(btn);
+    const { label: boundLbl, muted: isMuted } = getBoundLabelForVirtual(btn);
 
-    const opts = ["NONE", ...ALL_BUTTONS].map((tgt) => `<option value="${tgt}" ${tgt === target ? "selected" : ""}>${tgt === "NONE" ? t("btn_disabled") : tgt}</option>`).join("");
+    let selectedVal = isTriggerTarget ? "ANALOG" : "NONE";
+    if (diKeys.length > 0) selectedVal = `DI:${diKeys[0]}`;
+    else if (xKeys.length > 0) selectedVal = xKeys[0];
+
+    const selectItems = [];
+    if (isTriggerTarget) {
+      selectItems.push({ val: "ANALOG", text: t("btn_analog_axis") });
+    } else {
+      selectItems.push({ val: "NONE", text: t("btn_disabled") });
+    }
+    diKeys.forEach((dk) => {
+      selectItems.push({ val: `DI:${dk}`, text: `${t("btn_input_prefix")} DI #${dk}` });
+    });
+    ALL_BUTTONS.forEach((xb) => {
+      selectItems.push({ val: xb, text: `${t("btn_input_prefix")} ${xb}` });
+    });
+
+    const opts = selectItems
+      .map((it) => `<option value="${it.val}" ${it.val === selectedVal ? "selected" : ""}>${escapeHtml(it.text)}</option>`)
+      .join("");
+
+    const titlePrefix = isTriggerTarget ? t("tr_card_lbl") : t("btn_lbl");
+    const optsRowHtml = isTriggerTarget
+      ? ""
+      : `
+      <div class="btn-card-opts">
+        <label><input type="checkbox" class="tgl-chk" data-btn="${btn}" ${isToggle ? "checked" : ""}/> ${t("btn_toggle")}</label>
+        <label><input type="checkbox" class="trb-chk" data-btn="${btn}" ${turboHz > 0 ? "checked" : ""}/> ${t("btn_turbo")}</label>
+      </div>
+      ${
+        turboHz > 0
+          ? `<div class="turbo-speed-row">
+               <span>Hz</span>
+               <input type="range" class="trb-hz" data-btn="${btn}" min="5" max="35" value="${turboHz}" />
+               <strong id="trb-val-${btn}">${turboHz} Hz</strong>
+             </div>`
+          : ""
+      }`;
 
     card.innerHTML = `
       <div class="btn-card-top">
-        <span>${t("btn_lbl")} ${btn}</span>
-        <span class="bind-pill">${boundLbl}</span>
+        <span>${titlePrefix} ${btn}</span>
+        <span class="bind-pill ${isMuted ? "muted-pill" : ""}" title="${escapeHtml(boundLbl)}">${escapeHtml(boundLbl)}</span>
       </div>
       <div class="btn-bind-row">
         <button class="btn btn-sm ${isListening ? "btn-primary" : "btn-secondary"} btn-bind" data-btn="${btn}">
           ${isListening ? t("btn_listening") : t("btn_press_bind")}
         </button>
-        <select class="select-input remap-sel" data-btn="${btn}" title="Target">${opts}</select>
+        <select class="select-input remap-sel" data-btn="${btn}">${opts}</select>
       </div>
-      <div class="btn-card-opts">
-        <label><input type="checkbox" class="tgl-chk" data-btn="${btn}" ${isToggle ? "checked" : ""}/> ${t("btn_toggle")}</label>
-        <label><input type="checkbox" class="trb-chk" data-btn="${btn}" ${turboHz > 0 ? "checked" : ""}/> ${t("btn_turbo")} (${turboHz || 15} Hz)</label>
-      </div>
+      ${optsRowHtml}
     `;
     wrap.appendChild(card);
   });
@@ -595,11 +731,12 @@ function buildButtonMatrix() {
 
   wrap.querySelectorAll(".remap-sel").forEach((el) => {
     el.addEventListener("change", (e) => {
-      profile.button_remap[e.target.dataset.btn] = e.target.value;
+      assignPhysicalToVirtual(e.target.dataset.btn, e.target.value);
       buildButtonMatrix();
       pushProfileLive(false);
     });
   });
+
   wrap.querySelectorAll(".tgl-chk").forEach((el) => {
     el.addEventListener("change", (e) => {
       const b = e.target.dataset.btn;
@@ -609,11 +746,26 @@ function buildButtonMatrix() {
       pushProfileLive(false);
     });
   });
+
   wrap.querySelectorAll(".trb-chk").forEach((el) => {
     el.addEventListener("change", (e) => {
       const b = e.target.dataset.btn;
+      profile.turbo_buttons = profile.turbo_buttons || {};
       if (e.target.checked) profile.turbo_buttons[b] = 15;
       else delete profile.turbo_buttons[b];
+      buildButtonMatrix();
+      pushProfileLive(false);
+    });
+  });
+
+  wrap.querySelectorAll(".trb-hz").forEach((el) => {
+    el.addEventListener("input", (e) => {
+      const b = e.target.dataset.btn;
+      const hz = Number(e.target.value);
+      profile.turbo_buttons = profile.turbo_buttons || {};
+      profile.turbo_buttons[b] = hz;
+      const lbl = $(`trb-val-${b}`);
+      if (lbl) lbl.textContent = `${hz} Hz`;
       pushProfileLive(false);
     });
   });
@@ -743,13 +895,12 @@ function renderTelemetry(tel) {
     } else if (anyPressed) {
       const targetV = listeningTargetBtn;
       if (tel.input_type === "dinput" && diBtns.length > 0) {
-        profile.dinput_remap = profile.dinput_remap || {};
-        profile.dinput_remap[String(diBtns[0])] = targetV;
+        assignPhysicalToVirtual(targetV, `DI:${diBtns[0]}`);
         showToast(`${t("btn_bound_toast")}: DI #${diBtns[0]} → ${targetV}`);
       } else {
         const phys = ALL_BUTTONS.find((b) => (r.buttons & XUSB_BITS[b]) !== 0);
         if (phys) {
-          profile.button_remap[phys] = targetV;
+          assignPhysicalToVirtual(targetV, phys);
           showToast(`${t("btn_bound_toast")}: ${phys} → ${targetV}`);
         }
       }
@@ -777,8 +928,12 @@ function renderTelemetry(tel) {
     const svgEl = $(`btn-${b}`);
     if (svgEl) svgEl.classList.toggle("pressed", pressed);
     const cardEl = $(`bcard-${b}`);
-    if (cardEl) cardEl.classList.toggle("active-press", (r.buttons & XUSB_BITS[b]) !== 0);
+    if (cardEl) cardEl.classList.toggle("active-press", pressed);
   });
+  const ltCard = $("bcard-LT");
+  if (ltCard) ltCard.classList.toggle("active-press", o.lt > 0.25);
+  const rtCard = $("bcard-RT");
+  if (rtCard) rtCard.classList.toggle("active-press", o.rt > 0.25);
 
   $("tel-ls").textContent = `${o.lx.toFixed(2)}, ${o.ly.toFixed(2)}`;
   $("tel-rs").textContent = `${o.rx.toFixed(2)}, ${o.ry.toFixed(2)}`;
@@ -1048,15 +1203,29 @@ $("btn-hh-install").addEventListener("click", async () => {
 });
 
 $("btn-hh-enable").addEventListener("click", async () => {
-  const res = await apiPost("/api/hidhide/enable", {});
-  if (!res.ok) showToast(res.error || "HidHide error");
-  await refreshHidHide();
+  const btn = $("btn-hh-enable");
+  btn.disabled = true;
+  $("hh-status-text").textContent = t("hh_working");
+  try {
+    const res = await apiPost("/api/hidhide/enable", {});
+    if (!res.ok) showToast(res.error || "HidHide error");
+  } finally {
+    btn.disabled = false;
+    await refreshHidHide();
+  }
 });
 
 $("btn-hh-disable").addEventListener("click", async () => {
-  const res = await apiPost("/api/hidhide/disable", {});
-  if (!res.ok) showToast(res.error || "HidHide error");
-  await refreshHidHide();
+  const btn = $("btn-hh-disable");
+  btn.disabled = true;
+  $("hh-status-text").textContent = t("hh_working");
+  try {
+    const res = await apiPost("/api/hidhide/disable", {});
+    if (!res.ok) showToast(res.error || "HidHide error");
+  } finally {
+    btn.disabled = false;
+    await refreshHidHide();
+  }
 });
 
 // --- Language Switcher ---

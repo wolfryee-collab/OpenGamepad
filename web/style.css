@@ -223,7 +223,8 @@ body {
   transition: 0.14s ease;
   white-space: nowrap;
 }
-.btn:hover { border-color: var(--accent); background: #1d2436; }
+.btn:hover:not(:disabled) { border-color: var(--accent); background: #1d2436; }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .btn-sm { padding: 5px 10px; font-size: 12px; }
 .btn-icon { padding: 7px 9px; flex-shrink: 0; }
 .btn-primary {
@@ -326,7 +327,10 @@ input[type="range"]::-webkit-slider-thumb {
   display: inline-flex; align-items: center; gap: 8px;
   background: var(--surface-2); border: 1px solid var(--border);
   border-radius: 8px; padding: 7px 11px; font-size: 12px; cursor: pointer;
+  user-select: none; transition: border-color 0.14s ease;
 }
+.checkbox-pill:hover { border-color: var(--border-strong); }
+.checkbox-pill input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; }
 
 .curve-canvas {
   width: 100%; max-width: 420px; height: auto; display: block; margin: 0 auto;
@@ -347,18 +351,21 @@ input[type="range"]::-webkit-slider-thumb {
 /* Button Matrix */
 .button-matrix {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(252px, 1fr));
+  gap: 11px;
 }
 .btn-card {
-  background: #0a0c12; border: 1px solid var(--border); border-radius: 10px;
-  padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+  background: #0a0c12; border: 1px solid var(--border); border-radius: 11px;
+  padding: 11px 13px; display: flex; flex-direction: column; gap: 8px;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
-.btn-card.active-press { border-color: var(--accent); box-shadow: 0 0 12px rgba(0,229,255,0.18); }
-.btn-card.listening { border-color: #f59e0b; box-shadow: 0 0 14px rgba(245, 158, 11, 0.28); }
-.btn-card-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 13px; }
+.btn-card:hover { border-color: var(--border-strong); }
+.btn-card.active-press { border-color: var(--accent); box-shadow: 0 0 12px rgba(0,229,255,0.2); }
+.btn-card.listening { border-color: #f59e0b; box-shadow: 0 0 14px rgba(245, 158, 11, 0.3); }
+.btn-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; }
 .btn-bind-row { display: flex; gap: 6px; align-items: center; }
 .btn-bind-row .btn { flex: 1; }
+.btn-bind-row .remap-sel { width: 114px; flex-shrink: 0; padding: 5px 8px; font-size: 12px; }
 .bind-pill {
   font-size: 11px;
   font-weight: 600;
@@ -368,8 +375,25 @@ input[type="range"]::-webkit-slider-thumb {
   border: 1px solid var(--border-strong);
   color: var(--accent);
   font-variant-numeric: tabular-nums;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.btn-card-opts { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+.bind-pill.muted-pill { color: var(--muted); }
+.btn-card-opts {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 12px; color: var(--muted); user-select: none;
+}
+.btn-card-opts label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.btn-card-opts input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; }
+.turbo-speed-row {
+  display: flex; align-items: center; gap: 8px;
+  padding-top: 4px; border-top: 1px solid var(--border);
+  font-size: 11px; color: var(--muted);
+}
+.turbo-speed-row input[type="range"] { flex: 1; height: 4px; }
+.turbo-speed-row strong { color: var(--accent); min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Profiles list */
 .profiles-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
@@ -418,4 +442,10 @@ input[type="range"]::-webkit-slider-thumb {
   width: 0%;
   background: linear-gradient(90deg, var(--accent), var(--accent-2));
   transition: width 0.15s ease;
+}
+
+@media (max-width: 1100px) {
+  .sidebar { width: 232px; padding: 14px 11px; }
+  .workspace { padding: 18px 20px 32px; }
+  .grid-2 { grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
 }
