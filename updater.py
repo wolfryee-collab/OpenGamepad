@@ -14,7 +14,7 @@ import threading
 import urllib.request
 from typing import Any
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.1.1"
 GITHUB_REPO = "wolfryee-collab/OpenGamepad"
 RELEASES_LATEST_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 

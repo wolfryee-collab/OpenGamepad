@@ -287,19 +287,9 @@ foreach ($u in (Get-PnpDevice -PresentOnly -Class USB -ErrorAction SilentlyConti
     }}
 }}
 
-try {{
-    foreach ($up in $usbParents) {{
-        pnputil /disable-device $up | Out-Null
-    }}
-    Set-Content -LiteralPath '{ff_esc}' -Value '1'
-    for ($i = 0; $i -lt 40; $i++) {{
-        if (Test-Path -LiteralPath '{fc_esc}') {{ break }}
-        Start-Sleep -Milliseconds 100
-    }}
-}} finally {{
-    foreach ($up in $usbParents) {{
-        pnputil /enable-device $up | Out-Null
-    }}
+Set-Content -LiteralPath '{ff_esc}' -Value '1'
+foreach ($up in $usbParents) {{
+    pnputil /restart-device $up | Out-Null
 }}
 
 Start-Sleep -Milliseconds 1200
@@ -318,6 +308,15 @@ foreach ($d in (Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where
     def _poll_handshake():
         if not claimed_done["done"] and os.path.exists(flag_free):
             claimed_done["done"] = True
+            # Poll every 30ms for up to 4s until pnputil /restart-device drops Slot 0
+            try:
+                import xinput as _xi
+                for _ in range(130):
+                    if _xi.get_state(0) is None:
+                        break
+                    time.sleep(0.03)
+            except Exception:
+                time.sleep(0.5)
             if engine is not None:
                 engine.set_virtual_enabled(True)
             with open(flag_claimed, "w") as f:

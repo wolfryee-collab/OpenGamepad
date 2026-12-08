@@ -230,10 +230,14 @@ class OpenGamepadEngine:
                     occupied_before = {i for i in range(4) if xinput.get_state(i) is not None}
                     vpad = VirtualX360Gamepad()
                     vpad.register_rumble_callback(self._on_virtual_rumble)
-                    # Give Windows a brief moment to enumerate the virtual XInput slot
-                    time.sleep(0.15)
-                    occupied_after = {i for i in range(4) if xinput.get_state(i) is not None}
-                    new_slots = occupied_after - occupied_before
+                    # Wait up to 1.5s for Windows to enumerate the virtual XInput slot
+                    new_slots = set()
+                    for _ in range(15):
+                        time.sleep(0.1)
+                        occupied_after = {i for i in range(4) if xinput.get_state(i) is not None}
+                        new_slots = occupied_after - occupied_before
+                        if new_slots:
+                            break
                     self.virtual_slot = next(iter(new_slots), None)
                     self._vpad = vpad
                     self.virtual_enabled = True
@@ -318,6 +322,14 @@ class OpenGamepadEngine:
             self.active_profile_name = last_prof
         if self.settings.get("auto_virtual", True):
             self.set_virtual_enabled(True)
+            # If HidHide cloaking is already ON and virtual controller didn't get Slot 0,
+            # automatically re-claim Slot 0 so games like GTA IV always see it!
+            if self.virtual_enabled and self.virtual_slot not in (0, None):
+                try:
+                    if hidhide.get_status().get("cloaking"):
+                        hidhide.enable_cloaking(self)
+                except Exception:
+                    pass
         self._running = True
         self._thread = threading.Thread(target=self._loop, name="OpenGamepadLoop", daemon=True)
         self._thread.start()
